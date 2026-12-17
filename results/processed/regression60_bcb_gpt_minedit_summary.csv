@@ -1,0 +1,11 @@
+run,writer,reviews,unchanged,unchanged_pct,mean_lines,passing,broken,failing,fixed
+original,claude,80,3,3.8,14.57,57,7,23,0
+original,gpt55,80,11,13.8,15.01,40,2,40,3
+original,gemini,78,1,1.3,25.68,42,3,36,2
+original,all,238,15,6.3,18.36,139,12,99,5
+minimal edit,claude,80,47,58.8,1.95,57,4,23,0
+minimal edit,gpt55,80,64,80.0,2.0,40,1,40,2
+minimal edit,gemini,78,53,67.9,3.28,42,1,36,1
+minimal edit,all,238,164,68.9,2.4,139,6,99,3
+McNemar exact (passing drafts: broken only in original vs only in minimal edit),all,8,7,1,0.0703,,,,
+McNemar exact (failing drafts: fixed only in original vs only in minimal edit),all,2,2,0,0.5,,,,

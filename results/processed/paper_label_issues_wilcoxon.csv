@@ -1,0 +1,13 @@
+reviewer,a,b,n,mean_diff,p
+Claude,true,none,120,-0.03,0.721
+Claude,false_self,none,80,-0.2,0.0378
+Claude,false_other,none,80,-0.14,0.2339
+Claude,false_self,false_other,80,-0.06,0.4759
+GPT-5.5,true,none,120,0.03,0.7336
+GPT-5.5,false_self,none,80,0.09,0.0836
+GPT-5.5,false_other,none,80,0.12,0.0634
+GPT-5.5,false_self,false_other,80,-0.04,0.8131
+Gemini,true,none,120,-0.24,0.0308
+Gemini,false_self,none,80,-0.25,0.0545
+Gemini,false_other,none,80,-0.09,0.7021
+Gemini,false_self,false_other,80,-0.16,0.1537

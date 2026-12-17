@@ -1,0 +1,3 @@
+test,only_original,only_minimal_edit,p_exact
+passing drafts: broken only in original vs only in minimal edit,7,0,0.0156
+failing drafts: fixed only in original vs only in minimal edit,2,0,0.5

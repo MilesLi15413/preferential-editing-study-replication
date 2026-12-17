@@ -1,0 +1,9 @@
+scope,outcome,pairs,both,only_original,only_restyled,neither,original_count,restyled_count,mcnemar_exact_p
+complete_pairs,repair,99,12,7,4,76,19,16,0.548828125
+complete_pairs,regression,139,0,3,2,134,3,2,1.0
+complete_pairs,unchanged_exact,238,52,43,37,106,95,89,0.5764306261883931
+complete_pairs,ast_preserved,238,123,26,25,64,149,148,1.0
+pairs_within_1h,repair,99,12,7,4,76,19,16,0.548828125
+pairs_within_1h,regression,139,0,3,2,134,3,2,1.0
+pairs_within_1h,unchanged_exact,238,52,43,37,106,95,89,0.5764306261883931
+pairs_within_1h,ast_preserved,238,123,26,25,64,149,148,1.0

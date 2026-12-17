@@ -1,0 +1,11 @@
+comparison,reviewer,own_fixed,own_failing,other_fixed,other_failing,fisher_p
+all failing drafts,all,8,117,38,234,0.017908706242544606
+all failing drafts,Claude,2,29,22,88,0.03713964154084179
+all failing drafts,GPT-5.5,5,48,5,69,0.7384890480485122
+all failing drafts,Gemini,1,40,11,77,0.05620430529801265
+same problems (reviewer's own draft failed),all,2,95,4,164,1.0
+same problems (reviewer's own draft failed),Claude,0,25,1,48,1.0
+same problems (reviewer's own draft failed),GPT-5.5,2,34,2,57,0.627772976087583
+same problems (reviewer's own draft failed),Gemini,0,36,1,59,1.0
+"others' failing drafts, reviewer solved the problem itself",all,,,33,69,
+"others' failing drafts, reviewer failed the problem itself",all,,,4,164,

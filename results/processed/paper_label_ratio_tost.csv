@@ -1,0 +1,4 @@
+reviewer,n_drafts,self_mean,other_mean,ratio,ci95_lo,ci95_hi,ci90_lo,ci90_hi,tost_p,equivalent_at_25pct
+Claude,80,15.8,18.2,0.86,0.68,1.06,0.71,1.03,0.1083,False
+GPT-5.5,80,43.8,45.7,0.96,0.88,1.04,0.89,1.03,0.0001,True
+Gemini,80,15.4,16.3,0.95,0.75,1.19,0.77,1.15,0.0285,True

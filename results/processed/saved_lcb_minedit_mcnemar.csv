@@ -1,0 +1,9 @@
+scope,outcome,pairs,both,only_base,only_minedit,neither,base_count,minedit_count,mcnemar_exact_p
+complete_pairs,repair,18,4,1,0,13,5,4,1.0
+complete_pairs,regression,162,0,2,0,160,2,0,0.5
+complete_pairs,unchanged_exact,180,33,0,108,39,33,141,6.162975822039155e-33
+complete_pairs,ast_preserved,180,96,0,77,7,96,173,1.3234889800848443e-23
+pairs_within_1h,repair,16,2,1,0,13,3,2,1.0
+pairs_within_1h,regression,162,0,2,0,160,2,0,0.5
+pairs_within_1h,unchanged_exact,178,33,0,108,37,33,141,6.162975822039155e-33
+pairs_within_1h,ast_preserved,178,96,0,77,5,96,173,1.3234889800848443e-23

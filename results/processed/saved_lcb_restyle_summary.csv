@@ -1,0 +1,5 @@
+scope,arm,pairs,repairs,initially_failing,regressions,initially_passing,final_passes,unchanged_exact,ast_preserved,median_diff_lines,mean_diff_lines
+complete_pairs,original,180,6,18,0,162,168,36,94,7,12.22
+complete_pairs,restyled,180,5,18,0,162,167,44,110,3,7.59
+pairs_within_1h,original,176,6,17,0,159,165,36,93,7,11.88
+pairs_within_1h,restyled,176,5,17,0,159,164,43,109,3,7.65

@@ -1,0 +1,2 @@
+problem_id,writer,diff_lines,type,also_broken_in_original,detail
+bcb_775,gpt55,5,wrong answer,True,   'z': 0}

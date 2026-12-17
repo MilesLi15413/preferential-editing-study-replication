@@ -1,0 +1,32 @@
+analysis,subset,outcome,term,n,coef,ci_low,ci_high,p,exp_coef,exp_ci_low,exp_ci_high
+"RQ1 own vs other, controlled",all,unch,own,1254,2.8442,2.1601,3.5284,3.7009346518730164e-16,17.188,8.672,34.069
+"RQ1 own vs other, controlled",all,unch,before,1254,0.5241,0.0863,0.9619,0.0189679243863756,1.689,1.09,2.617
+"RQ1 own vs other, controlled",all,unch,loglen,1254,-1.4464,-1.8356,-1.0572,3.225882029513893e-13,0.235,0.16,0.347
+"RQ1 own vs other, controlled",all,loglines,own,1254,-1.244,-1.3659,-1.122,5.802562143765275e-89,0.288,0.255,0.326
+"RQ1 own vs other, controlled",all,loglines,before,1254,-0.222,-0.3865,-0.0576,0.008146273736102183,0.801,0.679,0.944
+"RQ1 own vs other, controlled",all,loglines,loglen,1254,1.0746,0.906,1.2432,8.215058096382382e-36,2.929,2.474,3.467
+"RQ1 own vs other, controlled",Claude LiveCodeBench,loglines,own,180,-0.8429,-1.2217,-0.464,1.2977618241274081e-05,0.43,0.295,0.629
+"RQ1 own vs other, controlled",Claude BigCodeBench,loglines,own,238,-0.957,-1.1644,-0.7496,1.4973169766787715e-19,0.384,0.312,0.473
+"RQ1 own vs other, controlled",GPT-5.5 LiveCodeBench,loglines,own,180,-0.9474,-1.0919,-0.8029,8.455265785643234e-38,0.388,0.336,0.448
+"RQ1 own vs other, controlled",GPT-5.5 BigCodeBench,loglines,own,238,-0.5092,-0.6521,-0.3662,2.9446722107349172e-12,0.601,0.521,0.693
+"RQ1 own vs other, controlled",Gemini LiveCodeBench,loglines,own,180,-1.0589,-1.3132,-0.8046,3.298839744983582e-16,0.347,0.269,0.447
+"RQ1 own vs other, controlled",Gemini BigCodeBench,loglines,own,238,-0.6453,-0.8035,-0.4871,1.305395449189225e-15,0.525,0.448,0.614
+"RQ1 similarity, others' drafts, controlled",all,unch,tsim_z,832,0.474,0.1345,0.8136,0.006214323446414722,1.606,1.144,2.256
+"RQ1 similarity, others' drafts, controlled",all,loglines,tsim_z,832,-0.2792,-0.3629,-0.1955,6.321186774568809e-11,0.756,0.696,0.822
+"RQ1 similarity, others' drafts, controlled",Claude LiveCodeBench,loglines,tsim_z,120,-0.2048,-0.4403,0.0308,0.08836637298678494,0.815,0.644,1.031
+"RQ1 similarity, others' drafts, controlled",Claude BigCodeBench,loglines,tsim_z,158,-0.3253,-0.5409,-0.1096,0.003117967001295304,0.722,0.582,0.896
+"RQ1 similarity, others' drafts, controlled",GPT-5.5 LiveCodeBench,loglines,tsim_z,120,-0.0558,-0.1349,0.0233,0.16648638469559207,0.946,0.874,1.024
+"RQ1 similarity, others' drafts, controlled",GPT-5.5 BigCodeBench,loglines,tsim_z,158,-0.2841,-0.4172,-0.1511,2.8287656770106187e-05,0.753,0.659,0.86
+"RQ1 similarity, others' drafts, controlled",Gemini LiveCodeBench,loglines,tsim_z,120,-0.4064,-0.7548,-0.058,0.02223210116569447,0.666,0.47,0.944
+"RQ1 similarity, others' drafts, controlled",Gemini BigCodeBench,loglines,tsim_z,156,-0.5529,-0.7113,-0.3944,7.952775696155682e-12,0.575,0.491,0.674
+"RQ1 similarity, others' drafts, controlled",all,unch,ssim_z,832,0.3761,-0.0337,0.7859,0.07207004978228239,1.457,0.967,2.194
+"RQ1 similarity, others' drafts, controlled",all,loglines,ssim_z,832,-0.2332,-0.3271,-0.1393,1.1335403043967135e-06,0.792,0.721,0.87
+"RQ1 similarity, others' drafts, controlled",Claude LiveCodeBench,loglines,ssim_z,120,-0.1922,-0.3975,0.013,0.0664102983379212,0.825,0.672,1.013
+"RQ1 similarity, others' drafts, controlled",Claude BigCodeBench,loglines,ssim_z,158,-0.2331,-0.4981,0.032,0.08480397771563174,0.792,0.608,1.032
+"RQ1 similarity, others' drafts, controlled",GPT-5.5 LiveCodeBench,loglines,ssim_z,120,-0.0513,-0.1126,0.0099,0.1004957660886425,0.95,0.894,1.01
+"RQ1 similarity, others' drafts, controlled",GPT-5.5 BigCodeBench,loglines,ssim_z,158,-0.2598,-0.3817,-0.1379,2.953658221936317e-05,0.771,0.683,0.871
+"RQ1 similarity, others' drafts, controlled",Gemini LiveCodeBench,loglines,ssim_z,120,-0.2445,-0.5584,0.0694,0.12681824830716779,0.783,0.572,1.072
+"RQ1 similarity, others' drafts, controlled",Gemini BigCodeBench,loglines,ssim_z,156,-0.6269,-0.7936,-0.4602,1.6927388247446284e-13,0.534,0.452,0.631
+RQ3 edit size,passing drafts,broke,loglines,903,0.872,0.4888,1.2552,8.190720449001219e-06,2.392,1.63,3.508
+RQ3 edit size,failing drafts,fixed,loglines,351,0.7959,0.4571,1.1348,4.150070323823936e-06,2.217,1.579,3.111
+"RQ3 repair, own vs other",all failing drafts,fixed,own,351,-0.907,-1.5299,-0.284,0.004322693367228583,0.404,0.217,0.753

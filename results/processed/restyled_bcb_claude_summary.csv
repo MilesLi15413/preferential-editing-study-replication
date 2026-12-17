@@ -1,0 +1,9 @@
+writer,arm,n,unchanged_pct,logic_same_pct,mean_lines,breaks,fixes,net_pass_pct
+Claude,original,80,72.5,82.5,1.4,0/57,0/23,71.2
+Claude,restyled,80,62.5,88.8,1.5,1/57,0/23,70.0
+GPT-5.5,original,80,30.0,32.5,11.0,2/40,11/40,61.3
+GPT-5.5,restyled,80,26.2,38.8,9.0,1/40,11/40,62.5
+Gemini,original,78,3.8,56.4,13.9,0/42,7/36,62.8
+Gemini,restyled,78,41.0,57.7,4.9,0/42,5/36,60.3
+GPT-5.5+Gemini,original,158,17.1,44.3,12.4,2/82,18/76,62.0
+GPT-5.5+Gemini,restyled,158,33.5,48.1,7.0,1/82,16/76,61.4

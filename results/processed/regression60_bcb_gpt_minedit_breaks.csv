@@ -1,0 +1,7 @@
+problem_id,writer,diff_lines,type,also_broken_in_original,detail
+bcb_103,claude,5,crash,True,ValueError: DataFrame contains no daytime temperature data.
+bcb_299,claude,6,crash,False,TypeError: cannot unpack non-iterable int object
+bcb_317,claude,4,wrong answer,True,+  'input': 0.5773502691896258}
+bcb_335,claude,4,wrong answer,True,AssertionError: 5 != 1 : Only one letter should be present for minimum length
+bcb_2,gemini,5,wrong answer,True,'l' : The dictionary should have all provided letters as keys.
+bcb_428,gpt55,17,crash,True,ValueError: No variables found for grid columns.

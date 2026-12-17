@@ -1,0 +1,3 @@
+problem_id,writer,diff_lines,type,also_broken_in_original,detail
+abc388_f,gpt55,28,too slow,True,did not finish the hidden tests in 600s
+abc399_e,gpt55,14,wrong answer,True,Wrong answer at output_line_idx=0: 10 != 9

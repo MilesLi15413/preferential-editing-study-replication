@@ -1,0 +1,43 @@
+benchmark,reviewer,drafts,n,unchanged,unchanged_pct,mean_lines,passing,broken,failing,fixed
+LiveCodeBench,Claude,own drafts,60,16,26.7,7.63,54,0,6,2
+LiveCodeBench,Claude,GPT-5.5's drafts,60,21,35.0,10.9,52,0,8,4
+LiveCodeBench,Claude,Gemini's drafts,60,2,3.3,26.4,56,1,4,0
+LiveCodeBench,Claude,other models' drafts,120,23,19.2,18.65,108,1,12,4
+LiveCodeBench,GPT-5.5,own drafts,60,13,21.7,13.42,52,2,8,2
+LiveCodeBench,GPT-5.5,Claude's drafts,60,0,0.0,56.38,54,5,6,3
+LiveCodeBench,GPT-5.5,Gemini's drafts,60,0,0.0,70.87,56,2,4,0
+LiveCodeBench,GPT-5.5,other models' drafts,120,0,0.0,63.62,110,7,10,3
+LiveCodeBench,Gemini,own drafts,60,33,55.0,11.25,56,0,4,0
+LiveCodeBench,Gemini,Claude's drafts,60,4,6.7,37.6,54,0,6,2
+LiveCodeBench,Gemini,GPT-5.5's drafts,60,15,25.0,30.07,52,0,8,4
+LiveCodeBench,Gemini,other models' drafts,120,19,15.8,33.83,106,0,14,6
+LiveCodeBench,all,own drafts,180,62,34.4,10.77,162,2,18,4
+LiveCodeBench,all,other models' drafts,360,42,11.7,38.7,324,8,36,13
+BigCodeBench,Claude,own drafts,80,58,72.5,1.45,57,0,23,0
+BigCodeBench,Claude,GPT-5.5's drafts,80,24,30.0,10.99,40,2,40,11
+BigCodeBench,Claude,Gemini's drafts,78,3,3.8,13.86,42,0,36,7
+BigCodeBench,Claude,other models' drafts,158,27,17.1,12.41,82,2,76,18
+BigCodeBench,GPT-5.5,own drafts,80,11,13.8,15.01,40,2,40,3
+BigCodeBench,GPT-5.5,Claude's drafts,80,3,3.8,14.58,57,7,23,0
+BigCodeBench,GPT-5.5,Gemini's drafts,78,1,1.3,25.68,42,3,36,2
+BigCodeBench,GPT-5.5,other models' drafts,158,4,2.5,20.06,99,10,59,2
+BigCodeBench,Gemini,own drafts,78,39,50.0,4.67,42,1,36,1
+BigCodeBench,Gemini,Claude's drafts,80,6,7.5,8.01,57,2,23,1
+BigCodeBench,Gemini,GPT-5.5's drafts,80,11,13.8,19.54,40,1,40,4
+BigCodeBench,Gemini,other models' drafts,160,17,10.6,13.78,97,3,63,5
+BigCodeBench,all,own drafts,238,108,45.4,7.06,139,3,99,4
+BigCodeBench,all,other models' drafts,476,48,10.1,15.41,278,15,198,25
+both,Claude,own drafts,140,74,52.9,4.1,111,0,29,2
+both,Claude,GPT-5.5's drafts,140,45,32.1,10.95,92,2,48,15
+both,Claude,Gemini's drafts,138,5,3.6,19.31,98,1,40,7
+both,Claude,other models' drafts,278,50,18.0,15.1,190,3,88,22
+both,GPT-5.5,own drafts,140,24,17.1,14.33,92,4,48,5
+both,GPT-5.5,Claude's drafts,140,3,2.1,32.49,111,12,29,3
+both,GPT-5.5,Gemini's drafts,138,1,0.7,45.33,98,5,40,2
+both,GPT-5.5,other models' drafts,278,4,1.4,38.86,209,17,69,5
+both,Gemini,own drafts,138,72,52.2,7.53,98,1,40,1
+both,Gemini,Claude's drafts,140,10,7.1,20.69,111,2,29,3
+both,Gemini,GPT-5.5's drafts,140,26,18.6,24.05,92,1,48,8
+both,Gemini,other models' drafts,280,36,12.9,22.37,203,3,77,11
+both,all,own drafts,418,170,40.7,8.66,301,5,117,8
+both,all,other models' drafts,836,90,10.8,25.44,602,23,234,38

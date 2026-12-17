@@ -1,0 +1,9 @@
+writer,metric,n,orig_only,restyled_only,mcnemar_p
+Claude,unchanged,80,17,9,0.1686
+Claude,logic_same,80,4,9,0.2668
+GPT-5.5,unchanged,80,11,8,0.6476
+GPT-5.5,logic_same,80,7,12,0.3593
+Gemini,unchanged,78,1,30,0.0
+Gemini,logic_same,78,14,15,1.0
+GPT-5.5+Gemini,unchanged,158,12,38,0.0003
+GPT-5.5+Gemini,logic_same,158,21,27,0.4709

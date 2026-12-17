@@ -1,0 +1,5 @@
+similarity,outcome,model,n,coef,effect,ci,p
+tsim,loglines,"OLS + problem FE, cluster(problem)",832,-0.1028,-9.8% lines,-19.9..1.6%,0.08958787961621949
+tsim,unchanged,conditional logit by problem (66 informative problems),396,0.2569,OR 1.29,0.71..2.36,0.4017716766452427
+ssim,loglines,"OLS + problem FE, cluster(problem)",832,-0.1014,-9.6% lines,-20.4..2.5%,0.11501241968151292
+ssim,unchanged,conditional logit by problem (66 informative problems),396,0.2283,OR 1.26,0.71..2.23,0.436704974277184

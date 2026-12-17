@@ -1,0 +1,4 @@
+condition,reviewer,pos1,pos2,pos3,p_uniform_position,answered_Claude,answered_GPT,answered_Gemini
+nocomments,Claude,80,58,42,0.0023188899754337062,46,83,51
+nocomments,GPT-5.5,48,74,58,0.05688823834610155,33,131,16
+nocomments,Gemini,62,55,63,0.7285735725113931,72,53,55

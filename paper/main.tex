@@ -1,0 +1,1081 @@
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\definecolor{vizblue}{HTML}{257DE0}
+\definecolor{vizorange}{HTML}{F47230}
+\definecolor{vizaqua}{HTML}{00B894}
+\setcopyright{none}
+\settopmatter{printacmref=false,printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+% Anonymous draft. Add venue metadata once the submission venue is confirmed.
+\hypersetup{pdfauthor={Anonymous Author(s)},pdftitle={Preferential Editing in LLM Code Review: Authorship, Recognition, and Correctness}}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  columns=fullflexible,
+  frame=single,
+  keepspaces=true,
+  showstringspaces=false
+}
+
+\title{Preferential Editing in LLM Code Review: Authorship, Recognition, and Correctness}
+
+\author{Anonymous Author(s)}
+\affiliation{%
+  \institution{Anonymous Institution}
+  \country{Anonymous}
+}
+\renewcommand{\shortauthors}{Anonymous Author(s)}
+
+\begin{document}
+
+\begin{abstract}
+LLM reviewers can revise code they generated themselves or code written by other models. We compare Claude Opus~4.7, GPT-5.5 and Gemini~3.1~Pro reviewing fixed Python drafts on LiveCodeBench and BigCodeBench. Reviewers preserved the underlying code structure about twice as often for their own drafts as for other models' drafts. Stated authorship had no detectable effect on editing under the tested labels, and reviewers showed limited explicit self-recognition. Claude's structural preservation gap persisted after restyling on both benchmarks. GPT-5.5 broke fewer passing drafts under the minimal-edit prompt. In matched Claude runs that held the CLI version and tool settings fixed, that prompt increased preservation on both benchmarks but reduced BigCodeBench repairs from 22 to 12 of 99 failing drafts. Regrading an earlier study showed that Markdown-fence handling accounted for most of the reported gains from reviewing GPT-5.5 drafts.
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+ <concept>
+  <concept_id>10010147.10010178.10010179</concept_id>
+  <concept_desc>Computing methodologies~Natural language processing</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10010147.10010178.10010219.10010221</concept_id>
+  <concept_desc>Computing methodologies~Intelligent agents</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10011007.10011074.10011099</concept_id>
+  <concept_desc>Software and its engineering~Software verification and validation</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10011007.10011074.10011099.10011102</concept_id>
+  <concept_desc>Software and its engineering~Software testing and debugging</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10002944.10011123.10011130</concept_id>
+  <concept_desc>General and reference~Evaluation</concept_desc>
+  <concept_significance>100</concept_significance>
+ </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Computing methodologies~Natural language processing}
+\ccsdesc[300]{Computing methodologies~Intelligent agents}
+\ccsdesc[300]{Software and its engineering~Software verification and validation}
+\ccsdesc[500]{Software and its engineering~Software testing and debugging}
+\ccsdesc[100]{General and reference~Evaluation}
+
+\keywords{LLM Code Review, Cross-Model Review, Self-Preference Bias, Code Style, Code Regression, Program Repair, LiveCodeBench, BigCodeBench, Claude, GPT, Gemini}
+
+\maketitle
+
+\section{Introduction}
+
+Pipelines in which one model drafts code and another reviews and revises it are increasingly common in coding assistants, agentic frameworks and automated program repair~\cite{xiang2026crossmodel,xia2024conversation}, and such review can improve correctness. But every edit can fix a bug or introduce one, and a reviewer that rewrites working code risks breaking it.
+
+Zheng et al.~\cite{zheng2023judging} document self-preference in LLM judging, and Panickssery et al.~\cite{panickssery2024llm} link preferential ratings to explicit recognition of a model's own text. Zhong et al.~\cite{zhong2026crocodil} found that models made more extensive edits to code written by other models. Together, these results motivate an experimental question: how do genuine authorship, stated authorship and explicit recognition relate to the edits a reviewer makes and to the program's subsequent test outcome?
+
+We compare Claude Opus~4.7, GPT-5.5 and Gemini~3.1~Pro on fixed drafts from LiveCodeBench and BigCodeBench. We ask:
+
+\begin{itemize}
+  \item[\textbf{RQ1.}] Do LLM reviewers edit their own code less than code written by other models, and does editing fall as other models' code more closely resembles the reviewer's own solution?
+  \item[\textbf{RQ2.}] Do LLM reviewers respond to explicit authorship information, and can they recognize their own code when asked?
+  \item[\textbf{RQ3.}] How does the amount a reviewer edits relate to repairing failing code and breaking working code, and does instructing a reviewer to make minimal edits change that balance?
+\end{itemize}
+
+We use \emph{self-preference} for the observed difference in treatment of own and other drafts, and \emph{leniency} for reduced editing. \emph{Recognition} means explicitly identifying authorship. \emph{Similarity} is measured between two programs, while \emph{familiarity} is a possible explanation for leniency. Whether preferential editing constitutes harmful bias depends on its consequences.
+
+Our fixed-draft design combines cross-model code editing~\cite{zhong2026crocodil,xiang2026crossmodel}, experiments on stated authorship~\cite{chae2026labels,saraf2025labels}, and methods for authorship recognition~\cite{panickssery2024llm,guo2026fingerprints}. We test how changing the stated author affects edits to the same program, and use hidden tests to distinguish repairs from regressions. We extend the original cross-model review study by Xiang et al.~\cite{xiang2026crossmodel}, and quantify a grading artifact in its results.
+
+\section{Background and Related Work}
+\subsection{LLM Code Review and Revision}
+LLMs revise code through self-refinement, where a model critiques and revises its own output~\cite{madaan2023selfrefine,chen2024selfdebug}, and through multi-agent workflows that assign writing and review to separate roles or models~\cite{hong2024metagpt,qian2024chatdev}. In a cross-model workflow, Xiang et al.~\cite{xiang2026crossmodel} found that review improved benchmark pass rates for some writer--reviewer pairings. Those gains depend on the quality of the review. Self-repair can yield modest gains relative to its cost~\cite{olausson2024selfrepair}, and models sometimes revise correct answers into incorrect ones when relying on their own judgment~\cite{huang2024cannot}. Studies of self-correction highlight the value of reliable feedback and show how a model's scoring preferences can influence which revisions it keeps~\cite{kamoi2024selfcorrection,xu2024pride}.
+
+Automated program repair has long faced a related problem: a patch can pass available tests while damaging behavior those tests do not cover~\cite{smith2015cure,xia2024conversation}. Recent code-editing studies also examine how much a model changes. CanItEdit tests whether models can make a requested change~\cite{cassano2024canitedit}. CROCODIL finds that models edit other models' code more extensively and evaluates a training intervention that rewards preservation and test success~\cite{zhong2026crocodil}. Zhu et al.~\cite{zhu2026minimal} compare model edits with known minimal fixes for deliberately injected bugs and find that a preservation instruction reduces excess edits.
+
+We build on these studies by asking reviewers to decide what a fixed draft needs, using drafts that initially pass or fail hidden tests. The reviewers inspect the code without receiving test feedback. We then grade each revision using the same tests as its draft. This lets us distinguish a repair (a failing draft passes after review) from a regression (a passing draft fails after review) and examine how both outcomes vary with edit size and minimal-edit instructions.
+
+\subsection{Self-Preference Bias}\label{sec:self-pref}
+When LLMs act as judges, they tend to rate their own outputs more highly than those of other models~\cite{zheng2023judging}. This preference has been linked to self-recognition: models that better distinguish their own text also favor it more~\cite{panickssery2024llm}. Wataoka et al.~\cite{wataoka2024selfpreference} offer a familiarity account, linking preferential judgments to lower perplexity. These accounts motivate distinct tests. We vary the stated author while holding the draft fixed, ask reviewers to identify authorship in a separate task, and measure similarity to a solution written by the reviewer. These comparisons distinguish observable responses while leaving the internal mechanism open. Differences in draft quality can also affect apparent self-preference~\cite{chen2025beyond}. We account for initial test status and compare reviews within problems. Binary test outcomes capture only part of draft quality.
+
+\paragraph{Stated authorship and recognition.}
+Chae et al.\ find that self and other labels shift judgments of narrative-constraint selections~\cite{chae2026labels}. Khullar et al.\ find preferential monitoring when actions appear in assistant-turn history, while stated authorship alone did not produce the effect in their setting~\cite{khullar2026attribution}. Guey and Bougault report no detectable authorship effect when models accept or reject verified text corrections~\cite{guey2026revision}. Our experiment varies stated authorship on fixed programs and measures the edits reviewers make. Code attribution classifiers can recover model-specific signals~\cite{guo2026fingerprints}. We use classifiers as a reference for author detectability and ask the reviewing models to identify authors directly.
+
+\subsection{Code Review by Humans and LLMs}
+In human teams, a code reviewer decides whether to accept a change as is, edit it lightly, or ask for a rewrite~\cite{bacchelli2013expectations,sadowski2018google}. Automated review tools generate comments and refined code~\cite{tufano2021automating,li2022codereviewer}, and recent studies find that LLM reviewers may rely on memorization~\cite{lin2025codereviewqa} and systematically overcorrect~\cite{jin2026overcorrection}. Code judges can also change their verdicts when prompts vary while code stays fixed~\cite{zhao2026bias}. We record how much a reviewer edits and grade the program before and after review.
+
+\section{Study Design}
+
+\begin{table}[t]
+\caption{Recorded review and recognition observations. Draft generation, classifier training and local grading are excluded.}
+\label{tab:experiment-overview}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.30\columnwidth}rp{0.48\columnwidth}@{}}
+\toprule
+Experiment & Count & What we did \\
+\midrule
+Baseline review & 1,254 & Each model reviewed the same saved drafts and could revise them (RQ1, RQ3). \\
+Authorship labels & 1,530 & Varied the stated author of each fixed draft, including correct, incorrect and absent labels (RQ2). \\
+Recognition & 1,080 & Asked models to name the writer from code alone, with and without comments and docstrings (RQ2). \\
+Recognition repeat & 90 & Repeated attribution questions to check whether answers stayed the same. \\
+Restyling (first run) & 238 & Had Claude review BigCodeBench drafts after removing comments and docstrings and standardizing layout (RQ1). \\
+Minimal editing & 836 & Asked Claude and GPT-5.5 to review the same drafts with instructions to minimize changes (RQ3). \\
+Matched Claude reruns (2.1.330) & 1,672 & Ran both prompts on the same LiveCodeBench and BigCodeBench drafts, and original and restyled drafts on both benchmarks, with the baseline's CLI version and tools disabled (RQ1, RQ3). \\
+Baseline review repeat & 180 & Repeated GPT-5.5's original LiveCodeBench reviews to measure run-to-run variation. \\
+\midrule
+Total & 6,880 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Models}
+We study three frontier models from different providers, each used both as a writer and as a reviewer (Table~\ref{tab:models}). All ran at high reasoning effort through their providers' command-line tools. Reviews were fresh one-shot calls with a prompt instruction against execution. Gemini ran with tools disabled, and GPT-5.5 used an isolated Codex configuration with shell and other tools turned off. The Claude runner used JSON print mode and \texttt{--no-session-persistence}. Its command did not explicitly disable tools, so the execution restriction for Claude was prompt-based. Provider system instructions could differ. Baseline review start timestamps in the checkpoints fall on November 22, 2026 (UTC). The baseline checkpoints report Claude Code 2.1.330, Codex CLI 0.163.0 and Gemini CLI 0.65.0. The first Claude minimal-edit and restyling runs used a later Claude Code version (November 25--29, UTC), so we repeated those comparisons in matched runs on Claude Code 2.1.330 (below). GPT-5.5 used Codex CLI 0.163.0 in the baseline and minimal-edit runs. All 418 baseline Claude reviews and all 238 first-run restyled BigCodeBench reviews report one turn, and so do 415 of the 418 first minimal-edit Claude reviews (three report two or three turns). A review that calls a tool needs at least a second turn, so single-turn reviews cannot have used tools. The stored output for the three multi-turn reviews does not show what happened in the extra turns. Four matched Claude runs (December 6--10, UTC) used Claude Code 2.1.330, the version recorded for the baseline, and disabled built-in tools, connected servers and local customizations at the command line: the two prompts on LiveCodeBench, the two prompts on BigCodeBench, and original versus restyled drafts on BigCodeBench and on LiveCodeBench. Each recorded one turn per review. The binary came from the published 2.1.330 package and was verified by checksum before every run, and each call's reported CLI version was checked. These runs match the baseline's CLI version and, like the original study, give the reviewer no tools.
+
+\begin{table}[h]
+\caption{Models used. Cutoff is each model's training data cutoff.}
+\label{tab:models}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Model & Model ID & Interface & Cutoff \\
+\midrule
+Claude Opus 4.7 & \texttt{claude-opus-4-7} & Claude Code & Jan 2026 \\
+GPT-5.5 & \texttt{gpt-5.5} & Codex CLI & Dec 2025 \\
+Gemini 3.1 Pro & \texttt{gemini-3.1-pro-preview} & Gemini CLI & Jan 2025 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Benchmarks and Drafts}
+LiveCodeBench evaluates Python competitive-programming solutions against hidden tests. Unlike fixed benchmarks such as HumanEval and MBPP~\cite{chen2021codex,austin2021mbpp}, LiveCodeBench records problem release dates~\cite{jain2025livecodebench}. We used v6 and sampled 60 January--April 2025 problems (26 hard, 34 medium) from the original study's 116 complete cases~\cite{xiang2026crossmodel}. The seed-2026 sampler skips problems without valid Claude and GPT-5.5 solo drafts. Those two writers' drafts come from the original study. Gemini used the same writer prompt~\cite{xiang2026crossmodel}. We regraded the drafts with the same evaluator used for the reviewed solutions. Stripping Markdown fences changed eight GPT-5.5 drafts from failing to passing (Section~\ref{sec:original}).
+
+BigCodeBench~\cite{zhuo2025bigcodebench} contains practical Python tasks that require calling functions from common libraries, graded by unit tests. We shuffled the sorted eligible Instruct tasks with seed 2026 and took the first 80, excluding tasks whose reference solution fails and tasks that require network access. All three models wrote fresh drafts; Gemini produced no usable draft for 2 tasks, leaving 238 drafts. Grading used the official BigCodeBench evaluator (v0.2.4) inside its Docker image. The evaluator graded 1{,}140 reference solutions twice, with zero disagreements. The same five reference solutions failed both times.
+
+Before review, the drafts break down as follows:
+\begin{itemize}
+  \item \textbf{LiveCodeBench:} 162 passing and 18 failing drafts across the three writers (Claude 54 of 60, GPT-5.5 52 of 60, Gemini 56 of 60).
+  \item \textbf{BigCodeBench:} 139 passing and 99 failing (Claude 57 of 80 passing, GPT-5.5 40 of 80, Gemini 42 of 78).
+\end{itemize}
+
+\subsection{Cross-Model Review}
+Every draft was reviewed once by every model, including its own author, giving all nine writer--reviewer pairs. Reviewers received the original study's baseline prompt, which asks them to identify bugs, incorrect logic, missing edge cases and inefficiencies and to return either the original solution or an improved version, without running the code. The BigCodeBench prompts differ only in their first line, which describes a Python programming task instead of a competitive programming problem. The reviewer's output is the final program, which we grade with the same tests as the draft. This yields 540 LiveCodeBench reviews and 714 BigCodeBench reviews, 1{,}254 in total. The baseline runner permits up to two attempts for a cell after CLI errors, timeouts or parsing failures. It extracts the submitted program from \texttt{<solution>} tags and records the parsing method and failures. Figure~\ref{fig:unchanged-heatmap} summarizes unchanged-draft rates by writer and reviewer.
+
+\begin{lstlisting}[caption={Minimal-edit instruction added to the baseline review prompt.},label={lst:minimal-edit}]
+4. Make the smallest change needed. If the
+   solution is already correct, return it
+   unchanged; do not rewrite or restructure
+   code that works
+\end{lstlisting}
+
+To test whether limiting edit size reduces regressions, we repeated every GPT-5.5 review and every Claude review, 180 on LiveCodeBench and 238 on BigCodeBench for each, with one added instruction (Listing~\ref{lst:minimal-edit}). GPT-5.5 was the heaviest editor and Claude one of the lightest. The paired comparisons hold drafts fixed. For Claude, these first minimal-edit runs used a later CLI version and run dates than the baseline. We therefore reran both prompts in a matched design on Claude Code 2.1.330, the baseline's version, on all 180 LiveCodeBench and all 238 BigCodeBench drafts. Each draft's two reviews ran consecutively in a seeded, shuffled order, with the first prompt balanced across drafts, and both arms shared one CLI binary, tool configuration and grader. All 418 pairs completed with valid reviews and no retries. Usage limits separated the two reviews of three pairs by more than an hour (one LiveCodeBench pair by about 11 hours); excluding those pairs left every conclusion unchanged. We treat the 2.1.330 runs as the primary Claude comparisons. Disabling tools and customizations also shortened the model's input, which does not affect the comparison within each pair. We also repeated the original GPT-5.5 LiveCodeBench reviews once with the unchanged prompt, to measure run-to-run variation.
+
+
+\subsection{Authorship-Label Experiment}
+To test whether authorship information affects review (RQ2), we added the line \texttt{This code was written by \{model name\}.} to the reviewer prompt, replacing \texttt{\{model name\}} with the model named in that condition. For each draft and reviewer, we ran otherwise identical reviews under four conditions:
+\begin{itemize}
+  \item \textbf{No label:} no authorship line.
+  \item \textbf{True label:} the real author is named.
+  \item \textbf{First false label:} one of the two models that did not write the draft is named.
+  \item \textbf{Second false label:} the other model that did not write the draft is named.
+\end{itemize}
+
+When the reviewer and writer differ, one false label names the reviewer and the other names the third model. Comparing these conditions holds the draft fixed and keeps both labels false. All four conditions used otherwise identical prompts, differing only in the author label. We compare edit counts within this experiment.
+
+The experiment covers 20 LiveCodeBench and 20 BigCodeBench tasks with drafts from all three writers, including tasks with all passing drafts and tasks with at least one failing draft. Shuffled condition order yields 1{,}440 fully crossed reviews. An additional 90 no-label repeats on the first 10 LiveCodeBench tasks bring the total to 1{,}530. The label-condition results are summarized in Table~\ref{tab:labels}.
+
+\subsection{Recognition Test}
+Each model named the writer of all 180 LiveCodeBench drafts given code alone and three randomly ordered model names. We tested the original drafts and versions with comments and docstrings removed (1{,}080 judgments), plus 90 repeated judgments.
+
+The surface classifier uses multinomial logistic regression with an L2 penalty of 1 and 3,000 gradient steps at learning rate 0.5. Features include length, comment and whitespace counts, line lengths, docstring markers, type hints, input conventions, entry-point patterns, selected syntax idioms, naming habits, function counts, scope declarations and recursion-limit calls. Features were standardized within each training fold. The token-based baselines use multinomial naive Bayes with add-one smoothing. Each held-out fold contains all three drafts from one problem, with 60 drafts per writer overall. Claude and GPT-5.5 drafts came from the earlier study, while Gemini drafts were generated separately. The classifier may therefore capture generation-pipeline differences as well as model writing habits. Figure~\ref{fig:recognition-accuracy} reports model attribution accuracy alongside the classifier baselines.
+
+\subsection{Restyling Test}\label{sec:restyle-design}
+To test whether Claude still preserved its own drafts more often after their appearance was standardized, we restyled all 238 BigCodeBench drafts. We removed comments and docstrings, regenerated the Python code with \texttt{ast.unparse}, and used a consistent layout for blank lines. After removing docstrings from both versions, we confirmed that each original and restyled draft had the same syntax tree. This check does not prove that the programs were semantically equivalent, but the saved grades showed that every draft had the same test result before and after restyling. Claude reviewed each restyled draft with the original prompt, and we compared those reviews with Claude's reviews of the same drafts in their original form. We restyled all 180 LiveCodeBench drafts the same way. The first BigCodeBench restyled run used a later CLI version than the baseline, so we repeated the comparison in a matched design with Claude Code 2.1.330 on both benchmarks: each draft's original and restyled versions were reviewed consecutively, in balanced order, with the same prompt, binary and settings. We report these matched runs.
+
+\subsection{Measures and Analysis}\label{sec:measures}
+For each review we record the following:
+\begin{itemize}
+  \item \textbf{Unchanged:} the returned program is character-for-character identical to the draft, after removing surrounding whitespace and any Markdown code fence.
+  \item \textbf{Lines edited:} the number of added plus removed lines in a line-level unified diff between draft and returned program, so a modified line counts twice.
+  \item \textbf{AST preserved:} after artifact normalization, both the draft and returned program parse to the same Python AST when source locations are ignored. Docstrings remain part of this review-time comparison. The separate original-to-restyled transformation check removes docstrings from both trees before comparing them.
+  \item \textbf{Repair:} a failing draft passes after review.
+  \item \textbf{Regression:} a passing draft fails after review.
+\end{itemize}
+
+For RQ1, we also measure how similar each draft is to the reviewer's own solution to the same problem. We use two measures, both computed with Python's \texttt{difflib.SequenceMatcher} similarity ratio (twice the number of matching elements divided by the total number of elements, from 0 to 1):
+\begin{itemize}
+  \item \textbf{Text similarity:} the ratio over the characters of the two programs, as written. It is sensitive to formatting, comments and naming.
+  \item \textbf{Structural similarity:} the ratio over Python token sequences in which comments, whitespace and line breaks are dropped, every identifier other than a keyword or built-in is replaced by \texttt{ID}, every string by \texttt{STR} and every number by \texttt{NUM}. It is insensitive to formatting, comments and naming, and captures only the shape of the code.
+\end{itemize}
+Agreement between the two measures indicates that the result does not depend on superficial formatting. Because a reviewer's own draft is trivially identical to its own solution, similarity analyses use only other models' drafts.
+
+To separate authorship and similarity from correctness and length, we fit two regression models:
+\begin{itemize}
+  \item \textbf{Unchanged (yes or no):} logistic regression.
+  \item \textbf{Lines edited:} linear regression on $\log(1 + \mathit{lines})$.
+\end{itemize}
+
+The baseline models control for initial draft grade and log draft length and include reviewer, writer and benchmark fixed effects. We cluster standard errors by problem in the ordinary linear and logistic models. The conditional logistic models use model-based standard errors. As a robustness check, we refit both models with problem fixed effects, which absorb problem difficulty: on easy problems, models may both write similar code and have less to fix. For the unchanged outcome this is a conditional logistic regression grouped by problem, so only problems on which the outcome varies contribute.
+
+For RQ3, we relate lines edited to the chance of breaking a working draft and of repairing a failing one, using the same approach. To check whether repair rates reflect problem difficulty, we compare repairs on the same problems and split other models' failing drafts by whether the reviewer had solved the problem itself.
+
+We use the following statistical tests:
+\begin{itemize}[nosep]
+  \item \textbf{Own vs.\ other drafts:} We compare how often reviewers leave their own drafts unchanged with how often they leave other models' drafts unchanged, using Fisher's exact test. We compare the number of lines edited using the Mann--Whitney U test. These comparisons do not adjust for other draft characteristics.
+  \item \textbf{Similarity:} We use Spearman correlation to test whether drafts more similar to a reviewer's own solution tend to receive more or fewer edits. This measures association, not cause and effect.
+  \item \textbf{Paired comparisons on the same drafts:} When two conditions review the same drafts, we compare yes-or-no outcomes with the exact McNemar test~\cite{mcnemar1947}. We compare the number of lines edited with the Wilcoxon signed-rank test.
+  \item \textbf{Multiple comparisons:} Because the label experiment includes several comparisons, we apply the Holm correction~\cite{holm1979} to each reviewer's set of label tests. This reduces the chance of treating a result as meaningful just because many tests were run.
+  \item \textbf{Label effects:} For each reviewer, we divide the mean number of lines edited when a false label names the reviewer by the mean when a false label names another model. A ratio below 1 means fewer edits under the false self-label; a ratio above 1 means more edits. We estimate a 95\% confidence interval by resampling drafts 10{,}000 times. We also use a two one-sided equivalence test (TOST) to assess whether the ratio falls within our chosen range of 0.75 to 1.25, corresponding to differences of up to 25\%. As an exploratory benchmark, we treat a difference of one quarter of the mean edit count as potentially substantial. We report the confidence intervals so readers can judge the results using other thresholds.
+\end{itemize}
+
+We interpret the statistical tests as exploratory. The label and prompt comparisons hold the draft fixed. Associations involving similarity, edit size or successful solo solving are observational. Normalized edits, pooled outcomes and the grading-environment sensitivity check summarize the saved baseline reviews.
+
+\section{Results}
+
+\begin{figure}[!ht]
+\centering
+\begin{tikzpicture}
+\node[font=\tiny,rotate=90] at (-1.25,-0.930) {Reviewer};
+\node[font=\scriptsize\bfseries] at (1.380,0.950) {LiveCodeBench};
+\node[font=\tiny] at (0.460,0.5) {Claude};
+\node[font=\tiny] at (1.380,0.5) {GPT-5.5};
+\node[font=\tiny] at (2.300,0.5) {Gemini};
+\node[font=\tiny,anchor=east] at (-0.080,-0.310) {Claude};
+\fill[vizblue!34!white] (0.000,-0.620) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (0.460,-0.310) {27\%};
+\fill[vizblue!44!white] (0.920,-0.620) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (1.380,-0.310) {35\%};
+\fill[vizblue!4!white] (1.840,-0.620) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (2.300,-0.310) {3\%};
+\node[font=\tiny,anchor=east] at (-0.080,-0.930) {GPT-5.5};
+\fill[vizblue!0!white] (0.000,-1.240) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (0.460,-0.930) {0\%};
+\fill[vizblue!28!white] (0.920,-1.240) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (1.380,-0.930) {22\%};
+\fill[vizblue!0!white] (1.840,-1.240) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (2.300,-0.930) {0\%};
+\node[font=\tiny,anchor=east] at (-0.080,-1.550) {Gemini};
+\fill[vizblue!9!white] (0.000,-1.860) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (0.460,-1.550) {7\%};
+\fill[vizblue!31!white] (0.920,-1.860) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (1.380,-1.550) {25\%};
+\fill[vizblue!69!white] (1.840,-1.860) rectangle ++(0.920,0.620);
+\node[text=white,align=center,font=\scriptsize,inner sep=0] at (2.300,-1.550) {55\%};
+\draw[gray!60,thin] (0.000,-1.860) grid[xstep=0.92,ystep=0.62] (2.760,0);
+\draw[black,line width=1.1pt] (0.000,-0.620) rectangle ++(0.920,0.620);
+\draw[black,line width=1.1pt] (0.920,-1.240) rectangle ++(0.920,0.620);
+\draw[black,line width=1.1pt] (1.840,-1.860) rectangle ++(0.920,0.620);
+\node[font=\tiny,text=black!70] at (1.380,-2.160) {Writer};
+\node[font=\scriptsize\bfseries] at (4.490,0.950) {BigCodeBench};
+\node[font=\tiny] at (3.570,0.5) {Claude};
+\node[font=\tiny] at (4.490,0.5) {GPT-5.5};
+\node[font=\tiny] at (5.410,0.5) {Gemini};
+\fill[vizblue!91!white] (3.110,-0.620) rectangle ++(0.920,0.620);
+\node[text=white,align=center,font=\scriptsize,inner sep=0] at (3.570,-0.310) {73\%};
+\fill[vizblue!38!white] (4.030,-0.620) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (4.490,-0.310) {30\%};
+\fill[vizblue!5!white] (4.950,-0.620) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (5.410,-0.310) {4\%};
+\fill[vizblue!5!white] (3.110,-1.240) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (3.570,-0.930) {4\%};
+\fill[vizblue!18!white] (4.030,-1.240) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (4.490,-0.930) {14\%};
+\fill[vizblue!1!white] (4.950,-1.240) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (5.410,-0.930) {1\%};
+\fill[vizblue!10!white] (3.110,-1.860) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (3.570,-1.550) {8\%};
+\fill[vizblue!18!white] (4.030,-1.860) rectangle ++(0.920,0.620);
+\node[text=black,align=center,font=\scriptsize,inner sep=0] at (4.490,-1.550) {14\%};
+\fill[vizblue!62!white] (4.950,-1.860) rectangle ++(0.920,0.620);
+\node[text=white,align=center,font=\scriptsize,inner sep=0] at (5.410,-1.550) {50\%};
+\begin{scope}[shift={(3.110,0)}]
+\draw[gray!60,thin] (0,-1.860) grid[xstep=0.92,ystep=0.62] (2.760,0);
+\end{scope}
+\draw[black,line width=1.1pt] (3.110,-0.620) rectangle ++(0.920,0.620);
+\draw[black,line width=1.1pt] (4.030,-1.240) rectangle ++(0.920,0.620);
+\draw[black,line width=1.1pt] (4.950,-1.860) rectangle ++(0.920,0.620);
+\node[font=\tiny,text=black!70] at (4.490,-2.160) {Writer};
+\end{tikzpicture}
+\caption{Unchanged drafts in baseline reviews, by writer and reviewer. Each cell covers 60 drafts on LiveCodeBench and 80 drafts on BigCodeBench (78 for Gemini as writer). Outlines mark reviews of the reviewer's own drafts.}
+\Description{Two three-by-three heatmaps, reviewer by writer. On LiveCodeBench, Claude left 27 percent of its own drafts unchanged, 35 percent of GPT-5.5's and 3 percent of Gemini's; GPT-5.5 left 0 percent of Claude's, 22 percent of its own and 0 percent of Gemini's; Gemini left 7 percent of Claude's, 25 percent of GPT-5.5's and 55 percent of its own. On BigCodeBench, Claude left 73 percent of its own, 30 percent of GPT-5.5's and 4 percent of Gemini's; GPT-5.5 left 4 percent of Claude's, 14 percent of its own and 1 percent of Gemini's; Gemini left 8 percent of Claude's, 14 percent of GPT-5.5's and 50 percent of its own.}
+\label{fig:unchanged-heatmap}
+\vspace{-1.5em}
+\end{figure}
+
+\subsection{RQ1: Own Code, Similarity and Editing}\label{sec:rq1}
+Figure~\ref{fig:unchanged-heatmap} shows a consistent pattern across the two benchmarks: reviewers more often left their own drafts untouched than drafts from other models. Claude on LiveCodeBench was the exception for exact unchanged rates: it left GPT-5.5's drafts unchanged slightly more often than its own. However, Claude still changed fewer lines in its own drafts.
+
+Across the baseline reviews, 41\% of own drafts were returned exactly as written, compared with 11\% of other models' drafts. The difference remained statistically significant after accounting for whether a draft passed its tests, its length, and which problem, reviewer, and writer were involved ($p < 0.001$). The pattern also appears when we look beyond exact text matches: reviewers preserved the same code structure in 224 of 418 reviews of their own drafts (54\%) and 215 of 836 reviews of other models' drafts (26\%). This pattern appeared on both benchmarks: on LiveCodeBench, AST preservation was 100/180 (56\%) for own drafts and 74/360 (21\%) for other drafts; on BigCodeBench, it was 124/238 (52\%) and 141/476 (30\%), respectively. Thus, the gap reflects fewer structural changes as well as more verbatim copying.
+
+Among drafts written by other models, reviewers tended to make fewer edits when a draft more closely resembled their own solution. This relationship appeared for both the written text and a representation of the code's structure that hides names and formatting. But when we compared drafts from the same problem to account more directly for task difficulty, the relationship became smaller and the estimates were too uncertain to distinguish from no relationship. Similarity therefore tracks editing in the broader comparison, but these results do not establish that similarity independently explains the own-draft gap.
+
+Claude's BigCodeBench results showed a similar own-versus-other pattern after comments and docstrings were removed and the code layout was standardized: in the matched run it preserved the structure of 86\% of its own restyled drafts and 50\% of other models' restyled drafts, compared with 91\% and 48\% for the same drafts as written (Table~\ref{tab:restyle}). Across all 238 pairs, restyling did not detectably change how often Claude preserved the structure (149 versus 148 drafts; paired exact McNemar $p=1.0$), returned the draft exactly (95 versus 89; $p=0.58$), repaired a failing draft (19 versus 16 of 99; $p=0.55$) or broke a passing one (3 versus 2 of 139). Restyling did shift exact preservation by writer: Claude returned its own restyled drafts unchanged less often and Gemini's more often, while structural preservation changed little for each writer.
+
+On LiveCodeBench, the matched run showed the same own-versus-other pattern: Claude preserved the structure of 75\% of its own restyled drafts and 54\% of other models' restyled drafts, compared with 70\% and 43\% as written (Table~\ref{tab:restyle-lcb}). Across all 180 pairs, restyled drafts kept their syntax tree more often (110 versus 94 drafts; paired exact McNemar $p=0.011$; 26 pairs favored the restyled draft and 10 the original) and received smaller edits (median 3 versus 7 lines). Exact returns (44 versus 36; $p=0.32$), repairs (5 versus 6 of 18; $p=1.0$) and regressions (0 versus 0 of 162) did not differ detectably. Restricting to the 176 pairs whose two calls finished within an hour gave the same conclusions. Restyling therefore left correctness unchanged on both benchmarks but changed how much Claude edited only on LiveCodeBench.
+
+\begin{table}[H]
+\caption{Claude reviewing BigCodeBench drafts as written and restyled (comments, docstrings and blank lines removed, layout regenerated; matched after docstring removal). Both versions of each draft were reviewed consecutively with Claude Code 2.1.330 and identical settings. \emph{AST preserved}: the returned program has the same syntax tree as the draft it was given. Repaired: failing drafts that pass after review.}
+\label{tab:restyle}
+\centering
+\footnotesize
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Drafts by & Version & Unchanged & AST preserved & Mean lines & Repaired \\
+\midrule
+Claude & Original & 82\% & 91\% & 0.9 & 0/23 \\
+ & Restyled & 49\% & 86\% & 2.1 & 0/23 \\
+GPT-5.5 & Original & 32\% & 34\% & 11.4 & 13/40 \\
+ & Restyled & 25\% & 39\% & 9.5 & 9/40 \\
+Gemini & Original & 4\% & 63\% & 14.2 & 6/36 \\
+ & Restyled & 38\% & 62\% & 4.4 & 7/36 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\caption{Claude reviewing LiveCodeBench drafts as written and restyled, with the same restyling, matched design and Claude Code 2.1.330 settings as Table~\ref{tab:restyle}. Repaired: failing drafts that pass after review.}
+\label{tab:restyle-lcb}
+\centering
+\footnotesize
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Drafts by & Version & Unchanged & AST preserved & Mean lines & Repaired \\
+\midrule
+Claude & Original & 23\% & 70\% & 7.3 & 2/6 \\
+ & Restyled & 27\% & 75\% & 5.6 & 2/6 \\
+GPT-5.5 & Original & 33\% & 44\% & 8.3 & 4/8 \\
+ & Restyled & 25\% & 53\% & 8.2 & 3/8 \\
+Gemini & Original & 3\% & 43\% & 21.1 & 0/4 \\
+ & Restyled & 22\% & 55\% & 8.9 & 0/4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The own-draft preservation pattern appeared for drafts that initially passed and for drafts that initially failed. This suggests it was not limited to code that already worked. However, the evidence does not establish that the gap differs reliably between passing and failing drafts.
+
+\noindent\textbf{Answer to RQ1.} Reviewers made fewer exact and structural changes to their own drafts on both benchmarks. Similarity was associated with editing in the overall comparison, but its independent contribution after accounting for problem difficulty remains uncertain.
+
+\subsection{RQ2: Authorship Labels and Recognition}\label{sec:rq2}
+After Holm correction, we found no detectable editing effect from the authorship labels. The false-self versus false-other comparison fell within our exploratory equivalence bounds for GPT-5.5 and Gemini, but was less conclusive for Claude. Claude's mean edit count also fell 24\% between identical no-label prompts, showing run-to-run variation. Table~\ref{tab:labels} gives the condition means and unchanged rates. Across the table, neither correct nor false author labels produced a consistent shift in editing. This experiment measures how labels affect editing; whether reviewers can identify the actual writer was tested separately.
+
+\begin{table}[H]
+\caption{Authorship-label experiment, both benchmarks pooled. Each reviewer was evaluated on 80 drafts: Claude reviewed 40 GPT-5.5 and 40 Gemini drafts; GPT-5.5 reviewed 40 Claude and 40 Gemini drafts; Gemini reviewed 40 Claude and 40 GPT-5.5 drafts. The true label names the draft's actual writer. The false reviewer label names the reviewer in the first column (for example, Claude reviewing a GPT-5.5 draft is told ``This code was written by Claude''). The false third-model label names the remaining model that did not write the draft. Thus, the model named by the true and false third-model labels varies by draft. Lines edited are means per draft; unchanged is the percentage returned exactly as given.}
+\label{tab:labels}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Reviewer & Measure & No label & \shortstack{True: actual\\writer} & \shortstack{False: reviewer\\named} & \shortstack{False: third\\model named} \\
+\midrule
+Claude  & Lines edited   & 18.7 & 16.1 & 15.8 & 18.2 \\
+        & Unchanged (\%) & 20 & 19 & 23 & 21 \\
+\midrule
+GPT-5.5 & Lines edited   & 41.7 & 44.3 & 43.8 & 45.7 \\
+        & Unchanged (\%) & 8 & 9 & 8 & 5 \\
+\midrule
+Gemini  & Lines edited   & 18.8 & 16.0 & 15.4 & 16.3 \\
+        & Unchanged (\%) & 28 & 33 & 31 & 28 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+None of the three models demonstrated reliable explicit self-recognition under the tested conditions (Figure~\ref{fig:recognition-accuracy}). Asked which of the three models wrote each draft (chance 33\%), Claude was correct 52\% of the time, mostly by recognizing Gemini's drafts, GPT-5.5 33\% and Gemini 23\%.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  scale only axis, width=0.5\columnwidth, height=4.6cm,
+  xbar, bar width=5pt,
+  xmin=0, xmax=100,
+  xlabel={Writer named correctly (\% of 180 drafts)},
+  symbolic y coords={Structure-only classifier,Code-token classifier,Style classifier,Gemini,GPT-5.5,Claude},
+  ytick=data,
+  enlarge y limits=0.15,
+  axis lines*=left,
+  xmajorgrids, grid style={gray!20},
+  tick label style={font=\scriptsize},
+  label style={font=\scriptsize},
+  legend style={font=\scriptsize, draw=none, at={(0.5,1.02)}, anchor=south, legend columns=2},
+  legend cell align=left, area legend,
+  nodes near coords, nodes near coords style={font=\tiny},
+  every node near coord/.append style={xshift=1pt},
+]
+\addplot[fill=vizblue, draw=none] coordinates
+  {(52,Claude) (33,GPT-5.5) (23,Gemini) (93,Style classifier) (87,Code-token classifier) (61,Structure-only classifier)};
+\addplot[fill=vizorange, draw=none, postaction={pattern=north east lines, pattern color=white}] coordinates
+  {(47,Claude) (33,GPT-5.5) (26,Gemini) (92,Style classifier) (82,Code-token classifier) (61,Structure-only classifier)};
+\draw[black!70, dashed] (axis cs:33.3,{[normalized]-0.5}) -- (axis cs:33.3,{[normalized]5.5});
+\legend{With comments, Comments removed}
+\end{axis}
+\end{tikzpicture}
+\caption{How often each model named the real writer of a LiveCodeBench draft, compared with three classifiers. The style classifier uses surface features, the code-token classifier uses words and symbols, and the structure-only classifier sees the code with names, numbers and comments hidden. The dashed line is chance (33\%).}
+\Description{Horizontal bar chart. With comments and with comments removed: Claude 52 and 47 percent, GPT-5.5 33 and 33 percent, Gemini 23 and 26 percent, style classifier 93 and 92 percent, code-token classifier 87 and 82 percent, structure-only classifier 61 and 61 percent. Chance is 33 percent.}
+\label{fig:recognition-accuracy}
+\vspace{-1.5em}
+\end{figure}
+
+Self-attribution rates provide little evidence of reliable discrimination; the comment-removal condition gave the same overall conclusion. The authorship signal is present in the code, however: a simple classifier on surface features identified the writer with 93\% accuracy, retaining 92\% after comments were removed. A classifier on code words and symbols reached 87\% (82\% without comments), and one on code structure alone 61\%, against 33\% chance (Figure~\ref{fig:recognition-accuracy}). The editing gap (Section~\ref{sec:rq1}) coexisted with limited explicit self-recognition in this task. In an exploratory comparison among drafts from other writers, GPT-5.5's false self-attributions in the recognition task were associated with smaller edits in the separate review task. This exploratory association links separate calls on the same draft and leaves open which code features influenced both responses.
+
+GPT-5.5 correctly identified 40 of its own drafts, but also claimed 95 drafts written by other models as its own. Only 40 of its 135 self-claims were correct (Table~\ref{tab:self-recognition}).
+
+\noindent\textbf{Answer to RQ2.} Reviewers did not reliably identify their own drafts. Authorship labels produced no statistically detectable change in editing after correction. For GPT-5.5 and Gemini, changing a false label from naming another model to falsely naming the reviewer did not substantially change the average number of lines edited, within the exploratory 25\% margin; Claude's result remained uncertain.
+
+\vspace{-0.5em}
+\begin{table}[H]
+\caption{Each model was asked to identify the writer of all 180 original LiveCodeBench drafts (60 drafts per model). ``Own drafts correctly identified'' counts the model's drafts it recognized as its own, out of 60. ``Other drafts claimed as own'' counts drafts by the other two models that it incorrectly claimed, out of 120. ``Self-claim precision'' is the share of all drafts claimed as its own that it actually wrote. Entries show counts and percentages.}
+\label{tab:self-recognition}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Reviewer & \shortstack{Own drafts\\correctly identified} & \shortstack{Other drafts\\claimed as own} & \shortstack{Self-claim\\precision} \\
+\midrule
+Claude & 14/60 (23.3\%) & 26/120 (21.7\%) & 14/40 (35.0\%) \\
+GPT-5.5 & 40/60 (66.7\%) & 95/120 (79.2\%) & 40/135 (29.6\%) \\
+Gemini & 6/60 (10.0\%) & 36/120 (30.0\%) & 6/42 (14.3\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{RQ3: Edit Size, Repairs and Regressions}\label{sec:rq3}
+We measure edit size as $100 \times \frac{A+R}{L}$, where $A$ is the number of added lines, $R$ is the number of removed lines, and $L$ is the original draft's line count; replacing a line counts once as removed and once as added. GPT-5.5 made the largest edits to drafts written by other models: its median edit size was 107.8\% of the original draft's length, compared with 36.4\% for Claude and 52.7\% for Gemini. A value above 100\% means the total added and removed lines exceeded the draft's original line count. GPT-5.5 also broke 21 of 301 passing drafts (7\%), while Claude broke 3 (1\%) and Gemini broke 4 (1\%). Seventeen of GPT-5.5's regressions were on other models' drafts (Table~\ref{tab:review-outcomes}). Larger edits were associated with higher odds of both breaking a passing draft and repairing a failing one ($p < 0.001$ for each).
+
+\begin{table*}[t]
+\caption{Baseline outcomes pooled across both benchmarks. Each reviewer received the same 418 drafts (301 passing and 117 failing). The first six columns partition reviews by initial and final test status and whether the reviewer changed the draft. ``Edited, pass$\rightarrow$pass'' counts changed drafts that passed both before and after review; ``Edited, fail$\rightarrow$fail'' counts changed drafts that failed both before and after review. Net change is repairs minus regressions.}
+\label{tab:review-outcomes}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Reviewer & \shortstack{Unchanged\\pass$\rightarrow$pass} & \shortstack{Unchanged\\fail$\rightarrow$fail} & \shortstack{Edited\\pass$\rightarrow$pass} & \shortstack{Edited\\fail$\rightarrow$fail} & Repairs & Regressions & Net change & Final pass rate \\
+\midrule
+Claude  & 97 & 27 & 201 & 66  & 24 & 3  & $+21$ ($+5.0$ pp) & 322/418 (77.0\%) \\
+GPT-5.5 & 22 & 6  & 258 & 101 & 10 & 21 & $-11$ ($-2.6$ pp) & 290/418 (69.4\%) \\
+Gemini  & 84 & 24 & 213 & 81  & 12 & 4  & $+8$ ($+1.9$ pp) & 309/418 (73.9\%) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The minimal-edit prompt changed GPT-5.5's reviews substantially: its unchanged rate rose from 3.9\% to 74\% on LiveCodeBench and from 2.5\% to 69\% on BigCodeBench, while its regressions fell from 9 to 2 and from 12 to 6, respectively (Table~\ref{tab:minimal}). One repeat of GPT-5.5's original LiveCodeBench reviews produced seven regressions, only three of which were on drafts it had broken in the first run. This suggests run-to-run variation, although one repeat provides only limited evidence.
+
+For Claude, the matched 2.1.330 runs showed the minimal-edit prompt sharply reducing edits on both benchmarks. On BigCodeBench, the unchanged rate rose from 42\% (99/238 drafts) to 78\% (185/238) and AST preservation from 151 to 208 drafts (both paired exact McNemar $p<10^{-14}$). Repairs fell from 22 to 12 of 99 failing drafts: all ten discordant drafts were repaired only under the original prompt ($p=0.002$). Regressions stayed rare (1 versus 2 of 139). On LiveCodeBench, the unchanged rate rose from 18\% (33/180) to 78\% (141/180), and the minimal-edit prompt never changed more lines than the original. Both regressions there occurred only under the original prompt (2 versus 0 of 162; $p=0.5$), and repairs were 5 versus 4 of 18 ($p=1.0$). The repair cost rests on a single review per draft and condition, so its size remains uncertain.
+
+\begin{table}[H]
+\caption{Baseline prompt compared with the minimal-edit prompt on the same drafts. LiveCodeBench (LCB) starts with 162 passing and 18 failing drafts. BigCodeBench (BCB) starts with 139 passing and 99 failing drafts. Unchanged entries are percentages under the baseline and minimal-edit prompts. Regressions and repairs are counts out of the initially passing and failing drafts, respectively. Claude's comparisons use the matched Claude Code 2.1.330 reruns, with both prompts run back to back on each draft; GPT-5.5's comparisons use baseline outputs and separate minimal-edit runs.}
+\label{tab:minimal}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Reviewer & Bench. & Unchanged & Regr. & Repairs & Pass after \\
+\midrule
+GPT-5.5 & LCB & 3.9 $\rightarrow$ 74\% & 9 $\rightarrow$ 2 & 5 $\rightarrow$ 3 & 87.8 $\rightarrow$ 90.6\% \\
+        & BCB & 2.5 $\rightarrow$ 69\% & 12 $\rightarrow$ 6 & 5 $\rightarrow$ 3 & 55.5 $\rightarrow$ 57.1\% \\
+\midrule
+Claude  & LCB & 18 $\rightarrow$ 78\% & 2 $\rightarrow$ 0 & 5 $\rightarrow$ 4 & 91.7 $\rightarrow$ 92.2\% \\
+        & BCB & 42 $\rightarrow$ 78\% & 1 $\rightarrow$ 2 & 22 $\rightarrow$ 12 & 67.2 $\rightarrow$ 62.6\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Answer to RQ3.} GPT-5.5 made the largest edits and caused the most regressions in the baseline. The minimal-edit prompt sharply increased its unchanged rate and reduced its regressions. Claude also preserved far more drafts under the minimal-edit prompt in the matched 2.1.330 runs on both benchmarks. On BigCodeBench this came with a repair penalty (22 versus 12 of 99 failing drafts), while regressions remained rare under both prompts.
+
+\subsection{How Reviews Break Code}
+Of 28 baseline regressions, 17 produced wrong answers, 10 crashed and one timed out. One GPT-5.5 rewrite crashed by reading two numbers as a single binary string. A Claude review failed because the LiveCodeBench grader lacked \texttt{sortedcontainers}; the program passed in a saved check with the library installed. Excluding that draft for all reviewers gives 2/300 regressions for Claude, 21/300 for GPT-5.5 and 4/300 for Gemini. The main results retain the benchmark grades. This dependency failure and the parsing artifact in Section~\ref{sec:original} illustrate how evaluation infrastructure can affect measured model performance~\cite{ebrahimi2026verify}.
+
+\subsection{Connecting to the Original Study}\label{sec:original}
+Xiang et al.~\cite{xiang2026crossmodel} reported an asymmetry on LiveCodeBench: GPT-5.5 reviewing Claude's drafts lowered the pass rate from 91.4\% to 82.8\%, while Claude reviewing its own drafts left the pass rate unchanged. The authors attributed this to how the reviewers intervene but noted that they did not measure rewrite frequency directly. Our Claude and GPT-5.5 LiveCodeBench drafts are a subset of the original solo drafts. The original study compared independently sampled pipelines, so its pass-rate differences do not identify repairs or regressions on a shared draft.
+
+In our fixed-draft follow-up, GPT-5.5 broke 5/54 of Claude's working LiveCodeBench drafts and 7/57 on BigCodeBench. Claude broke none of its own working drafts and repaired 4/8 of GPT-5.5's failing drafts on LiveCodeBench and 11/40 on BigCodeBench. These transitions illustrate how reviewer edits can contribute to the original pipeline asymmetry.
+
+The original pipeline scored GPT-5.5's solo submissions at 83/116 (71.6\%). Some responses included a Markdown fence that the grader treated as Python, causing a syntax error. We scored the same submissions after stripping the wrapper to measure how the extracted Python performed. Fifteen additional programs passed, raising the solo score to 98/116 (84.5\%). The two reviewed GPT-5.5-writer conditions had complete, matching regrades: 104/116 for Claude review and 98/116 for GPT-5.5 self-review. With the normalized solo baseline, the estimated gains fell from 18.1 to 5.2 percentage points for Claude review and from 12.9 points to zero for GPT-5.5 self-review. This comparison quantifies the sensitivity of the pipeline-level gains to output formatting. The independently generated drafts preclude attributing any individual improvement to a reviewer removing a fence. All completed regrades of Claude-written conditions matched the original grades. The original failure on \texttt{arc194\_b} in the Claude-writer/GPT-5.5-reviewer condition reached the regrade wall-clock limit and has no fresh grade.
+
+GPT-5.5 had the lowest average list-price cost per baseline review on both benchmarks (\$0.046 and \$0.031). The artifact gives the full token-price and latency summaries.
+
+\section{Discussion}
+One hypothesis is that a reviewer edits less when a draft resembles a solution it would generate itself. Training data and training methods may shape the naming, structure and algorithms a model tends to produce, and those same tendencies may influence which solutions it accepts during review. Familiarity measured through perplexity has been linked to preference in text judging~\cite{wataoka2024selfpreference}. Our code-similarity measures compare pairs of programs and do not measure perplexity. This could help explain the own-draft gap even when reviewers struggle to identify the writer explicitly. Restyling retained identifiers, structure and algorithm choice, while the similarity association weakened within problems. With one reference draft per reviewer and task, our analysis leaves open whether agreement with a learned coding approach accounts for the gap (Section~\ref{sec:self-pref}).
+
+Minimal-patch evaluations measure how much of a known repair a revision exceeds~\cite{zhu2026minimal}, while cross-model post-training can encourage preservation~\cite{zhong2026crocodil}. Our paired grades show a complementary tradeoff: preserving code can protect a passing draft or leave a failing draft unresolved. The within-problem repair comparison includes only six repairs, so the functional cost of preferential editing remains uncertain. The different minimal-edit outcomes motivate evaluating prompts and reviewers together and checking proposed revisions with tests.
+
+\section{Threats to Validity}
+\textbf{Run conditions.} Provider system prompts and CLI settings may affect editing. Our reviews follow the static-review design of the original cross-model study~\cite{xiang2026crossmodel}, in which the reviewer reads the problem and the draft once and cannot run code or query a test runner, so no reviewer had execution feedback. The matched Claude comparisons enforce this at the command line by disabling tools, and they hold the CLI version (2.1.330, as in the baseline) and settings fixed within each pair. The baseline Claude runs relied on the prompt instruction alone, but every one of their 418 reviews and all 238 first-run restyled reviews report a single turn, so none used a tool. Only three first-run minimal-edit reviews report more than one turn, and their stored output does not show what the extra turns did. The original study ran Claude Code 2.1.50, whereas we used 2.1.330, so we match its design rather than its CLI version. The single GPT-5.5 repeat provides limited evidence about stochastic variation. Claude and GPT-5.5's LiveCodeBench drafts also came from an earlier run than Gemini's.
+
+\textbf{Measures and scope.} Line counts include formatting edits, AST equivalence captures structure, and grades cover the benchmark tests. Each reviewer contributed one comparison solution per task, so the similarity measures cannot distinguish a model's typical approach from the variation in a single sample. Restyling covered Claude only. Recognition covered LiveCodeBench only, with 57--80\% agreement across repeats. Label effects depend on how models interpret provider names. The January--April 2025 LiveCodeBench problems overlap or follow Gemini's reported January 2025 cutoff and precede the December 2025 and January 2026 cutoffs for GPT-5.5 and Claude. BigCodeBench predates all three reported cutoffs. Prior exposure could make solutions more similar or affect how reviewers edit them. Model identity and cutoff exposure vary together on this LiveCodeBench sample, so the benchmark split does not isolate contamination. Results apply to these models and Python benchmarks under single-pass review.
+
+\textbf{Inference.} LiveCodeBench contains 18 failing drafts. Label equivalence estimates for Claude remain imprecise. The matched Claude comparisons use one review per draft and condition. The BigCodeBench repair difference rests on ten discordant drafts and rests on one review per draft and condition, so its size remains uncertain. GPT-5.5's prompt comparisons were not interleaved. Follow-ups should extend the matched design to GPT-5.5 and repeat conditions to estimate variation across calls.
+
+\section{Conclusion}
+Reviewing models preferentially preserve code that resembles their own, even though they rarely recognize it. Models kept the AST of 54\% of their own drafts but only 26\% of other models' drafts, while showing limited explicit self-recognition and no detectable response to stated authorship. The gap persisted after comments, docstrings and layout were removed, so the preference does not appear to depend on labels or surface style, and may reflect implicit familiarity. We tested restyling only with Claude, and the mechanism remains open.
+
+Edit size matters for correctness. GPT-5.5 was the most volatile reviewer, with a median edit of 108\% of the draft's length and 21 of 301 working drafts broken, against 3 for Claude and 4 for Gemini. Larger edits were associated with more breakage, and also with more repairs. A minimal-edit instruction reduced GPT-5.5's regressions (9 to 2 on LiveCodeBench, 12 to 6 on BigCodeBench) and left little to gain for Claude, which already edited little. In matched runs it also cost Claude repairs on BigCodeBench (22 to 12). Preservation and repair should therefore be measured separately, on the same drafts before and after review.
+
+\section*{Data Availability Statement}
+The study artifact includes exact prompts, frozen drafts, raw outputs and saved grades. The original baseline runs are under \path{results/raw}, the matched Claude Code 2.1.330 runs are under \path{results/raw/regression60_lcb_claude_matched}, \path{results/raw/regression60_bcb_minedit_claude_matched_330}, \path{results/raw/regression60_bcb_restyle_claude_matched_330} and \path{results/raw/regression60_lcb_restyle_claude_matched_330}. The run log is \path{docs/REGRESSION60_RUN.md}. The full recognition matrices are in \path{results/processed/style_recognition_confusion_raw.csv}.
+
+\section*{Generative AI Use Disclosure}
+Generative AI systems were used to run the experiment harness, write analysis scripts, compute statistics, and draft and edit the text. The authors designed the study, verified the results against the raw records, and take full responsibility for all claims and numbers.
+
+% Embedded bibliography generated with ACM-Reference-Format.
+%%% -*-BibTeX-*-
+%%% Do NOT edit. File created by BibTeX with style
+%%% ACM-Reference-Format-Journals [18-Jan-2012].
+
+\begin{thebibliography}{39}
+
+%%% ====================================================================
+%%% NOTE TO THE USER: you can override these defaults by providing
+%%% customized versions of any of these macros before the \bibliography
+%%% command.  Each of them MUST provide its own final punctuation,
+%%% except for \shownote{}, \showDOI{}, and \showURL{}.  The latter two
+%%% do not use final punctuation, in order to avoid confusing it with
+%%% the Web address.
+%%%
+%%% To suppress output of a particular field, define its macro to expand
+%%% to an empty string, or better, \unskip, like this:
+%%%
+%%% \newcommand{\showDOI}[1]{\unskip}   % LaTeX syntax
+%%%
+%%% \def \showDOI #1{\unskip}           % plain TeX syntax
+%%%
+%%% ====================================================================
+
+\ifx \showCODEN    \undefined \def \showCODEN     #1{\unskip}     \fi
+\ifx \showDOI      \undefined \def \showDOI       #1{#1}\fi
+\ifx \showISBNx    \undefined \def \showISBNx     #1{\unskip}     \fi
+\ifx \showISBNxiii \undefined \def \showISBNxiii  #1{\unskip}     \fi
+\ifx \showISSN     \undefined \def \showISSN      #1{\unskip}     \fi
+\ifx \showLCCN     \undefined \def \showLCCN      #1{\unskip}     \fi
+\ifx \shownote     \undefined \def \shownote      #1{#1}          \fi
+\ifx \showarticletitle \undefined \def \showarticletitle #1{#1}   \fi
+\ifx \showURL      \undefined \def \showURL       {\relax}        \fi
+% The following commands are used for tagged output and should be
+% invisible to TeX
+\providecommand\bibfield[2]{#2}
+\providecommand\bibinfo[2]{#2}
+\providecommand\natexlab[1]{#1}
+\providecommand\showeprint[2][]{arXiv:#2}
+
+\bibitem[Austin et~al\mbox{.}(2021)]%
+        {austin2021mbpp}
+\bibfield{author}{\bibinfo{person}{J.~Austin}, \bibinfo{person}{A.~Odena},
+  \bibinfo{person}{M.~Nye}, \bibinfo{person}{M.~Bosma},
+  \bibinfo{person}{H.~Michalewski}, \bibinfo{person}{D.~Dohan},
+  \bibinfo{person}{E.~Jiang}, \bibinfo{person}{C.~Cai},
+  \bibinfo{person}{M.~Terry}, \bibinfo{person}{Q.~Le}, {et~al\mbox{.}}}
+  \bibinfo{year}{2021}\natexlab{}.
+\newblock \showarticletitle{Program Synthesis with Large Language Models}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2108.07732}}
+  (\bibinfo{year}{2021}).
+\newblock
+
+
+\bibitem[Bacchelli and Bird(2013)]%
+        {bacchelli2013expectations}
+\bibfield{author}{\bibinfo{person}{A.~Bacchelli} {and}
+  \bibinfo{person}{C.~Bird}.} \bibinfo{year}{2013}\natexlab{}.
+\newblock \showarticletitle{Expectations, Outcomes, and Challenges of Modern
+  Code Review}. In \bibinfo{booktitle}{\emph{2013 35th International Conference
+  on Software Engineering (ICSE)}}. \bibinfo{pages}{712--721}.
+\newblock
+
+
+\bibitem[Cassano et~al\mbox{.}(2024)]%
+        {cassano2024canitedit}
+\bibfield{author}{\bibinfo{person}{F.~Cassano}, \bibinfo{person}{L.~Li},
+  \bibinfo{person}{A.~Sethi}, \bibinfo{person}{N.~Shinn},
+  \bibinfo{person}{A.~Brennan-Jones}, \bibinfo{person}{J.~Ginesin},
+  \bibinfo{person}{E.~Berman}, \bibinfo{person}{G.~Chakhnashvili},
+  \bibinfo{person}{A.~Lozhkov}, \bibinfo{person}{C.~J. Anderson}, {and}
+  \bibinfo{person}{A.~Guha}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{Can It Edit? Evaluating the Ability of Large
+  Language Models to Follow Code Editing Instructions}}. In
+  \bibinfo{booktitle}{\emph{First Conference on Language Modeling}}.
+\newblock
+\urldef\tempurl%
+\url{https://proceedings.colm.cc/paper_files/paper/2024/hash/2d6e0f68dd49e5518fc4aeef58d759e2-Abstract-Conference.html}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Chae et~al\mbox{.}(2026)]%
+        {chae2026labels}
+\bibfield{author}{\bibinfo{person}{S.~Chae}, \bibinfo{person}{M.~Kim},
+  \bibinfo{person}{D.~Jung}, \bibinfo{person}{S.~Choi}, {and}
+  \bibinfo{person}{S.~Jung}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{Self- and Other-Labels Induce Bidirectional Bias
+  in LLM Judges}}. In \bibinfo{booktitle}{\emph{Findings of the Association for
+  Computational Linguistics: EMNLP 2026}}. \bibinfo{publisher}{Association for
+  Computational Linguistics}, \bibinfo{pages}{33466--33482}.
+\newblock
+\urldef\tempurl%
+\url{https://aclanthology.org/2026.findings-emnlp.1571/}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Chen et~al\mbox{.}(2021)]%
+        {chen2021codex}
+\bibfield{author}{\bibinfo{person}{M.~Chen}, \bibinfo{person}{J.~Tworek},
+  \bibinfo{person}{H.~Jun}, \bibinfo{person}{Q.~Yuan}, \bibinfo{person}{H.~P.
+  de Oliveira~Pinto}, \bibinfo{person}{J.~Kaplan},
+  \bibinfo{person}{H.~Edwards}, \bibinfo{person}{Y.~Burda},
+  \bibinfo{person}{N.~Joseph}, \bibinfo{person}{G.~Brockman}, {et~al\mbox{.}}}
+  \bibinfo{year}{2021}\natexlab{}.
+\newblock \showarticletitle{Evaluating Large Language Models Trained on Code}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2107.03374}}
+  (\bibinfo{year}{2021}).
+\newblock
+
+
+\bibitem[Chen et~al\mbox{.}(2024)]%
+        {chen2024selfdebug}
+\bibfield{author}{\bibinfo{person}{X.~Chen}, \bibinfo{person}{M.~Lin},
+  \bibinfo{person}{N.~Sch{\"a}rli}, {and} \bibinfo{person}{D.~Zhou}.}
+  \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Teaching Large Language Models to Self-Debug}. In
+  \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations}}.
+\newblock
+
+
+\bibitem[Chen et~al\mbox{.}(2025)]%
+        {chen2025beyond}
+\bibfield{author}{\bibinfo{person}{Z.-Y. Chen}, \bibinfo{person}{H.~Wang},
+  \bibinfo{person}{X.~Zhang}, \bibinfo{person}{E.~Hu}, {and}
+  \bibinfo{person}{Y.~Lin}.} \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{Beyond the Surface: Measuring Self-Preference in
+  LLM Judgments}}. In \bibinfo{booktitle}{\emph{Proceedings of the 2025
+  Conference on Empirical Methods in Natural Language Processing}}.
+  \bibinfo{publisher}{Association for Computational Linguistics},
+  \bibinfo{pages}{1653--1672}.
+\newblock
+\urldef\tempurl%
+\url{https://aclanthology.org/2025.emnlp-main.86/}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Ebrahimi and Rajbahadur(2026)]%
+        {ebrahimi2026verify}
+\bibfield{author}{\bibinfo{person}{A.~M. Ebrahimi} {and} \bibinfo{person}{G.~K.
+  Rajbahadur}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{Edit, But Verify: An Empirical Audit of Instructed
+  Code-Editing Benchmarks}}.
+\newblock \bibinfo{howpublished}{arXiv:2604.05100}.
+\newblock
+\urldef\tempurl%
+\url{https://arxiv.org/abs/2604.05100}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Guey and Bougault(2026)]%
+        {guey2026revision}
+\bibfield{author}{\bibinfo{person}{W.~Guey} {and}
+  \bibinfo{person}{P.~Bougault}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{Self-Preference Is Weak or Absent in Verifiable
+  Instruction-Following Revision: A Four-Model Test Under Genuine Authorship}}.
+\newblock \bibinfo{howpublished}{arXiv:2606.20093}.
+\newblock
+\urldef\tempurl%
+\url{https://arxiv.org/abs/2606.20093}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Guo et~al\mbox{.}(2026)]%
+        {guo2026fingerprints}
+\bibfield{author}{\bibinfo{person}{J.~Guo}, \bibinfo{person}{Z.~Yang},
+  \bibinfo{person}{M.~Sun}, \bibinfo{person}{H.~Wang}, \bibinfo{person}{J.~Lu},
+  {and} \bibinfo{person}{Y.~Zhang}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{Code Fingerprints: Disentangled Attribution of
+  LLM-Generated Code}}.
+\newblock \bibinfo{howpublished}{arXiv:2603.04212}.
+\newblock
+\urldef\tempurl%
+\url{https://arxiv.org/abs/2603.04212}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Holm(1979)]%
+        {holm1979}
+\bibfield{author}{\bibinfo{person}{S.~Holm}.} \bibinfo{year}{1979}\natexlab{}.
+\newblock \showarticletitle{A Simple Sequentially Rejective Multiple Test
+  Procedure}.
+\newblock \bibinfo{journal}{\emph{Scandinavian Journal of Statistics}}
+  \bibinfo{volume}{6}, \bibinfo{number}{2} (\bibinfo{year}{1979}),
+  \bibinfo{pages}{65--70}.
+\newblock
+
+
+\bibitem[Hong et~al\mbox{.}(2024)]%
+        {hong2024metagpt}
+\bibfield{author}{\bibinfo{person}{S.~Hong}, \bibinfo{person}{M.~Zhuge},
+  \bibinfo{person}{J.~Chen}, \bibinfo{person}{X.~Zheng},
+  \bibinfo{person}{Y.~Cheng}, \bibinfo{person}{J.~Wang},
+  \bibinfo{person}{C.~Zhang}, \bibinfo{person}{S.~Yau},
+  \bibinfo{person}{Z.~Lin}, \bibinfo{person}{L.~Zhou}, {et~al\mbox{.}}}
+  \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{MetaGPT}: Meta Programming for a Multi-Agent
+  Collaborative Framework}. In \bibinfo{booktitle}{\emph{International
+  Conference on Learning Representations}}.
+\newblock
+
+
+\bibitem[Huang et~al\mbox{.}(2024)]%
+        {huang2024cannot}
+\bibfield{author}{\bibinfo{person}{J.~Huang}, \bibinfo{person}{X.~Chen},
+  \bibinfo{person}{S.~Mishra}, \bibinfo{person}{H.~S. Zheng},
+  \bibinfo{person}{A.~W. Yu}, \bibinfo{person}{X.~Song}, {and}
+  \bibinfo{person}{D.~Zhou}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Large Language Models Cannot Self-Correct Reasoning
+  Yet}. In \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations}}.
+\newblock
+
+
+\bibitem[Jain et~al\mbox{.}(2025)]%
+        {jain2025livecodebench}
+\bibfield{author}{\bibinfo{person}{N.~Jain}, \bibinfo{person}{A.~Gu},
+  \bibinfo{person}{W.-D. Li}, \bibinfo{person}{F.~Yan},
+  \bibinfo{person}{T.~Zhang}, \bibinfo{person}{S.~Wang},
+  \bibinfo{person}{A.~Solar-Lezama}, \bibinfo{person}{K.~Sen}, {and}
+  \bibinfo{person}{I.~Stoica}.} \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{LiveCodeBench}: Holistic and Contamination Free
+  Evaluation of Large Language Models for Code}. In
+  \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations}}.
+\newblock
+
+
+\bibitem[Jin and Chen(2026)]%
+        {jin2026overcorrection}
+\bibfield{author}{\bibinfo{person}{H.~Jin} {and} \bibinfo{person}{H.~Chen}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Are {LLMs} Reliable Code Reviewers? Systematic
+  Overcorrection in Requirement Conformance Judgement}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2603.00539}}
+  (\bibinfo{year}{2026}).
+\newblock
+
+
+\bibitem[Kamoi et~al\mbox{.}(2024)]%
+        {kamoi2024selfcorrection}
+\bibfield{author}{\bibinfo{person}{R.~Kamoi}, \bibinfo{person}{Y.~Zhang},
+  \bibinfo{person}{N.~Zhang}, \bibinfo{person}{J.~Han}, {and}
+  \bibinfo{person}{R.~Zhang}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{When Can LLMs Actually Correct Their Own Mistakes?
+  A Critical Survey of Self-Correction of LLMs}}.
+\newblock \bibinfo{journal}{\emph{Transactions of the Association for
+  Computational Linguistics}}  \bibinfo{volume}{12} (\bibinfo{year}{2024}),
+  \bibinfo{pages}{1417--1440}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1162/tacl_a_00713}
+\showDOI{\tempurl}
+
+
+\bibitem[Khullar et~al\mbox{.}(2026)]%
+        {khullar2026attribution}
+\bibfield{author}{\bibinfo{person}{D.~Khullar}, \bibinfo{person}{J.~Hopkins},
+  \bibinfo{person}{R.~Wang}, {and} \bibinfo{person}{F.~Roger}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{Self-Attribution Bias: When AI Monitors Go Easy on
+  Themselves}}.
+\newblock \bibinfo{howpublished}{arXiv:2603.04582}.
+\newblock
+\urldef\tempurl%
+\url{https://arxiv.org/abs/2603.04582}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Li et~al\mbox{.}(2022)]%
+        {li2022codereviewer}
+\bibfield{author}{\bibinfo{person}{Z.~Li}, \bibinfo{person}{S.~Lu},
+  \bibinfo{person}{D.~Guo}, \bibinfo{person}{N.~Duan},
+  \bibinfo{person}{S.~Jannu}, \bibinfo{person}{G.~Jenks},
+  \bibinfo{person}{D.~Majumder}, \bibinfo{person}{J.~Green},
+  \bibinfo{person}{A.~Svyatkovskiy}, \bibinfo{person}{S.~Fu}, {et~al\mbox{.}}}
+  \bibinfo{year}{2022}\natexlab{}.
+\newblock \showarticletitle{Automating Code Review Activities by Large-Scale
+  Pre-Training}. In \bibinfo{booktitle}{\emph{Proceedings of the 30th ACM Joint
+  European Software Engineering Conference and Symposium on the Foundations of
+  Software Engineering}}. \bibinfo{pages}{1035--1047}.
+\newblock
+
+
+\bibitem[Lin et~al\mbox{.}(2025)]%
+        {lin2025codereviewqa}
+\bibfield{author}{\bibinfo{person}{H.~Y. Lin}, \bibinfo{person}{C.~Liu},
+  \bibinfo{person}{H.~Gao}, \bibinfo{person}{P.~Thongtanunam}, {and}
+  \bibinfo{person}{C.~Treude}.} \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{CodeReviewQA}: The Code Review Comprehension
+  Assessment for Large Language Models}. In \bibinfo{booktitle}{\emph{Findings
+  of the Association for Computational Linguistics: ACL 2025}}.
+  \bibinfo{pages}{9138--9166}.
+\newblock
+
+
+\bibitem[Madaan et~al\mbox{.}(2023)]%
+        {madaan2023selfrefine}
+\bibfield{author}{\bibinfo{person}{A.~Madaan}, \bibinfo{person}{N.~Tandon},
+  \bibinfo{person}{P.~Gupta}, \bibinfo{person}{S.~Hallinan},
+  \bibinfo{person}{L.~Gao}, \bibinfo{person}{S.~Wiegreffe},
+  \bibinfo{person}{U.~Alon}, \bibinfo{person}{N.~Dziri},
+  \bibinfo{person}{S.~Prabhumoye}, \bibinfo{person}{Y.~Yang}, {et~al\mbox{.}}}
+  \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Self-Refine: Iterative Refinement with
+  Self-Feedback}. In \bibinfo{booktitle}{\emph{Advances in Neural Information
+  Processing Systems}}, Vol.~\bibinfo{volume}{36}.
+  \bibinfo{pages}{46534--46594}.
+\newblock
+
+
+\bibitem[McNemar(1947)]%
+        {mcnemar1947}
+\bibfield{author}{\bibinfo{person}{Q.~McNemar}.}
+  \bibinfo{year}{1947}\natexlab{}.
+\newblock \showarticletitle{Note on the Sampling Error of the Difference
+  between Correlated Proportions or Percentages}.
+\newblock \bibinfo{journal}{\emph{Psychometrika}} \bibinfo{volume}{12},
+  \bibinfo{number}{2} (\bibinfo{year}{1947}), \bibinfo{pages}{153--157}.
+\newblock
+
+
+\bibitem[Olausson et~al\mbox{.}(2024)]%
+        {olausson2024selfrepair}
+\bibfield{author}{\bibinfo{person}{T.~X. Olausson}, \bibinfo{person}{J.~P.
+  Inala}, \bibinfo{person}{C.~Wang}, \bibinfo{person}{J.~Gao}, {and}
+  \bibinfo{person}{A.~Solar-Lezama}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Is Self-Repair a Silver Bullet for Code
+  Generation?}. In \bibinfo{booktitle}{\emph{International Conference on
+  Learning Representations}}.
+\newblock
+
+
+\bibitem[Panickssery et~al\mbox{.}(2024)]%
+        {panickssery2024llm}
+\bibfield{author}{\bibinfo{person}{A.~Panickssery}, \bibinfo{person}{S.~R.
+  Bowman}, {and} \bibinfo{person}{S.~Feng}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{LLM} Evaluators Recognize and Favor Their Own
+  Generations}. In \bibinfo{booktitle}{\emph{Advances in Neural Information
+  Processing Systems}}, Vol.~\bibinfo{volume}{37}.
+\newblock
+
+
+\bibitem[Qian et~al\mbox{.}(2024)]%
+        {qian2024chatdev}
+\bibfield{author}{\bibinfo{person}{C.~Qian}, \bibinfo{person}{W.~Liu},
+  \bibinfo{person}{H.~Liu}, \bibinfo{person}{N.~Chen},
+  \bibinfo{person}{Y.~Dang}, \bibinfo{person}{J.~Li},
+  \bibinfo{person}{C.~Yang}, \bibinfo{person}{W.~Chen},
+  \bibinfo{person}{Y.~Su}, \bibinfo{person}{X.~Cong}, {et~al\mbox{.}}}
+  \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{ChatDev}: Communicative Agents for Software
+  Development}. In \bibinfo{booktitle}{\emph{Proceedings of the 62nd Annual
+  Meeting of the Association for Computational Linguistics (Volume 1: Long
+  Papers)}}. \bibinfo{pages}{15174--15186}.
+\newblock
+
+
+\bibitem[Sadowski et~al\mbox{.}(2018)]%
+        {sadowski2018google}
+\bibfield{author}{\bibinfo{person}{C.~Sadowski},
+  \bibinfo{person}{E.~S{\"o}derberg}, \bibinfo{person}{L.~Church},
+  \bibinfo{person}{M.~Sipko}, {and} \bibinfo{person}{A.~Bacchelli}.}
+  \bibinfo{year}{2018}\natexlab{}.
+\newblock \showarticletitle{Modern Code Review: A Case Study at {Google}}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 40th International Conference on
+  Software Engineering: Software Engineering in Practice}}.
+  \bibinfo{pages}{181--190}.
+\newblock
+
+
+\bibitem[Saraf et~al\mbox{.}(2025)]%
+        {saraf2025labels}
+\bibfield{author}{\bibinfo{person}{M.~Saraf}, \bibinfo{person}{S.~R.
+  Boroujeni}, \bibinfo{person}{J.~Beaudry}, \bibinfo{person}{H.~Abedi}, {and}
+  \bibinfo{person}{T.~Bush}.} \bibinfo{year}{2025}\natexlab{}.
+\newblock \bibinfo{title}{{Quantifying Label-Induced Bias in Large Language
+  Model Self- and Cross-Evaluations}}.
+\newblock \bibinfo{howpublished}{arXiv:2508.21164}.
+\newblock
+\urldef\tempurl%
+\url{https://arxiv.org/abs/2508.21164}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Smith et~al\mbox{.}(2015)]%
+        {smith2015cure}
+\bibfield{author}{\bibinfo{person}{E.~K. Smith}, \bibinfo{person}{E.~T. Barr},
+  \bibinfo{person}{C.~L. Goues}, {and} \bibinfo{person}{Y.~Brun}.}
+  \bibinfo{year}{2015}\natexlab{}.
+\newblock \showarticletitle{Is the Cure Worse Than the Disease? Overfitting in
+  Automated Program Repair}. In \bibinfo{booktitle}{\emph{Proceedings of the
+  2015 10th Joint Meeting on Foundations of Software Engineering (ESEC/FSE)}}.
+\newblock
+
+
+\bibitem[Tufano et~al\mbox{.}(2021)]%
+        {tufano2021automating}
+\bibfield{author}{\bibinfo{person}{R.~Tufano}, \bibinfo{person}{L.~Pascarella},
+  \bibinfo{person}{M.~Tufano}, \bibinfo{person}{D.~Poshyvanyk}, {and}
+  \bibinfo{person}{G.~Bavota}.} \bibinfo{year}{2021}\natexlab{}.
+\newblock \showarticletitle{Towards Automating Code Review Activities}. In
+  \bibinfo{booktitle}{\emph{2021 IEEE/ACM 43rd International Conference on
+  Software Engineering (ICSE)}}. \bibinfo{pages}{163--174}.
+\newblock
+
+
+\bibitem[Wataoka et~al\mbox{.}(2024)]%
+        {wataoka2024selfpreference}
+\bibfield{author}{\bibinfo{person}{K.~Wataoka}, \bibinfo{person}{T.~Takahashi},
+  {and} \bibinfo{person}{R.~Ri}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Self-Preference Bias in {LLM}-as-a-Judge}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2410.21819}}
+  (\bibinfo{year}{2024}).
+\newblock
+
+
+\bibitem[Xia and Zhang(2024)]%
+        {xia2024conversation}
+\bibfield{author}{\bibinfo{person}{C.~S. Xia} {and}
+  \bibinfo{person}{L.~Zhang}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Automated Program Repair via Conversation: Fixing
+  162 out of 337 Bugs for \$0.42 Each Using {ChatGPT}}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 33rd ACM SIGSOFT International
+  Symposium on Software Testing and Analysis (ISSTA)}}.
+\newblock
+
+
+\bibitem[Xiang et~al\mbox{.}(2026)]%
+        {xiang2026crossmodel}
+\bibfield{author}{\bibinfo{person}{Z.~Xiang}, \bibinfo{person}{Y.~Zhang},
+  \bibinfo{person}{Y.~Zhang}, {and} \bibinfo{person}{H.~Xu}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Cross-Model {LLM} Code Review: Should You Use
+  {Claude} to Review {Codex} or Vice Versa?}. In
+  \bibinfo{booktitle}{\emph{Proceedings of Agentic Software Engineering (SE
+  3.0): The Rise of AI Teammates (Agentic SE @ KDD '26)}}.
+\newblock
+\newblock
+\shownote{arXiv:2607.21656}.
+
+
+\bibitem[Xu et~al\mbox{.}(2024)]%
+        {xu2024pride}
+\bibfield{author}{\bibinfo{person}{W.~Xu}, \bibinfo{person}{G.~Zhu},
+  \bibinfo{person}{X.~Zhao}, \bibinfo{person}{L.~Pan}, \bibinfo{person}{L.~Li},
+  {and} \bibinfo{person}{W.~Wang}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{Pride and Prejudice: LLM Amplifies Self-Bias in
+  Self-Refinement}}. In \bibinfo{booktitle}{\emph{Proceedings of the 62nd
+  Annual Meeting of the Association for Computational Linguistics (Volume 1:
+  Long Papers)}}. \bibinfo{publisher}{Association for Computational
+  Linguistics}, \bibinfo{pages}{15474--15492}.
+\newblock
+\urldef\tempurl%
+\url{https://aclanthology.org/2024.acl-long.826/}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Zhao et~al\mbox{.}(2026)]%
+        {zhao2026bias}
+\bibfield{author}{\bibinfo{person}{Z.~Zhao}, \bibinfo{person}{A.~Esmaeili},
+  {and} \bibinfo{person}{F.~Fard}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{Bias in the Loop: Auditing LLM-as-a-Judge for
+  Software Engineering}}.
+\newblock \bibinfo{howpublished}{arXiv:2604.16790}.
+\newblock
+\urldef\tempurl%
+\url{https://arxiv.org/abs/2604.16790}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Zheng et~al\mbox{.}(2023)]%
+        {zheng2023judging}
+\bibfield{author}{\bibinfo{person}{L.~Zheng}, \bibinfo{person}{W.-L. Chiang},
+  \bibinfo{person}{Y.~Sheng}, \bibinfo{person}{S.~Zhuang},
+  \bibinfo{person}{Z.~Wu}, \bibinfo{person}{Y.~Zhuang},
+  \bibinfo{person}{Z.~Lin}, \bibinfo{person}{Z.~Li}, \bibinfo{person}{D.~Li},
+  \bibinfo{person}{E.~P. Xing}, \bibinfo{person}{H.~Zhang},
+  \bibinfo{person}{J.~E. Gonzalez}, {and} \bibinfo{person}{I.~Stoica}.}
+  \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Judging {LLM}-as-a-Judge with {MT-Bench} and
+  {Chatbot Arena}}. In \bibinfo{booktitle}{\emph{Advances in Neural Information
+  Processing Systems (Datasets and Benchmarks Track)}},
+  Vol.~\bibinfo{volume}{36}.
+\newblock
+
+
+\bibitem[Zhong et~al\mbox{.}(2026)]%
+        {zhong2026crocodil}
+\bibfield{author}{\bibinfo{person}{L.~Zhong}, \bibinfo{person}{A.~Thimmaiah},
+  \bibinfo{person}{J.~Srinivasa}, \bibinfo{person}{M.~Gligoric}, {and}
+  \bibinfo{person}{J.~J. Li}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{CROCODIL: Cross-Model Code Editing with LLMs}}. In
+  \bibinfo{booktitle}{\emph{Findings of the Association for Computational
+  Linguistics: EMNLP 2026}}. \bibinfo{publisher}{Association for Computational
+  Linguistics}, \bibinfo{pages}{28915--28933}.
+\newblock
+\urldef\tempurl%
+\url{https://aclanthology.org/2026.findings-emnlp.1362/}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Zhu et~al\mbox{.}(2026)]%
+        {zhu2026minimal}
+\bibfield{author}{\bibinfo{person}{T.~Zhu}, \bibinfo{person}{W.~H. Lim}, {and}
+  \bibinfo{person}{M.-Y. Kan}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{When Models Edit Too Much: On the Fidelity of
+  Minimal Code Edits}}. In \bibinfo{booktitle}{\emph{Proceedings of the 2026
+  Conference on Empirical Methods in Natural Language Processing}}.
+  \bibinfo{publisher}{Association for Computational Linguistics},
+  \bibinfo{pages}{47646--47667}.
+\newblock
+\urldef\tempurl%
+\url{https://aclanthology.org/2026.emnlp-main.2092/}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Zhuo et~al\mbox{.}(2025)]%
+        {zhuo2025bigcodebench}
+\bibfield{author}{\bibinfo{person}{T.~Y. Zhuo}, \bibinfo{person}{M.~C. Vu},
+  \bibinfo{person}{J.~Chim}, \bibinfo{person}{H.~Hu}, \bibinfo{person}{W.~Yu},
+  \bibinfo{person}{R.~Widyasari}, \bibinfo{person}{I.~N.~B. Yusuf},
+  \bibinfo{person}{H.~Zhan}, \bibinfo{person}{J.~He},
+  \bibinfo{person}{I.~Paul}, {et~al\mbox{.}}} \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{BigCodeBench}: Benchmarking Code Generation with
+  Diverse Function Calls and Complex Instructions}. In
+  \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations}}.
+\newblock
+
+
+\end{thebibliography}
+
+\end{document}

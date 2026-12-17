@@ -1,0 +1,15 @@
+scope,outcome,pairs,base,minedit,both,only_base,only_minedit,mcnemar_exact_p,median_all,mean_all,median_changed_only,total_lines
+all_180_pairs,repair,18,5,4,4,1,0,1.0,,,,
+all_180_pairs,regression,162,2,0,0,2,0,0.5,,,,
+all_180_pairs,unchanged_exact,180,33,141,33,0,108,0.0,,,,
+all_180_pairs,ast_preserved,180,96,173,96,0,77,0.0,,,,
+all_180_pairs,lines_edited_base,180,,,,,,,7,12.91,9,2323
+all_180_pairs,lines_edited_minedit,180,,,,,,,0,1.33,5,240
+all_180_pairs,lines_edited_minedit_minus_base,180,,,,,,,-6,-11.57,"minedit fewer 132, more 0, equal 48",-2083
+pairs_within_1h,repair,16,3,2,2,1,0,1.0,,,,
+pairs_within_1h,regression,162,2,0,0,2,0,0.5,,,,
+pairs_within_1h,unchanged_exact,178,33,141,33,0,108,0.0,,,,
+pairs_within_1h,ast_preserved,178,96,173,96,0,77,0.0,,,,
+pairs_within_1h,lines_edited_base,178,,,,,,,7,12.79,9,2277
+pairs_within_1h,lines_edited_minedit,178,,,,,,,0,1.22,5,217
+pairs_within_1h,lines_edited_minedit_minus_base,178,,,,,,,-6,-11.57,"minedit fewer 130, more 0, equal 48",-2060

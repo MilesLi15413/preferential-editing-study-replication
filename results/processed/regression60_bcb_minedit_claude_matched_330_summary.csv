@@ -1,0 +1,7 @@
+scope,arm,valid,repairs,initially_failing,regressions,initially_passing,final_passes,unchanged_exact,unchanged_whitespace,ast_preserved,median_diff_lines,mean_diff_lines
+all_valid_cells,base,238,22,99,1,139,160,99,117,151,4,8.56
+all_valid_cells,minedit,238,12,99,2,139,149,185,186,208,0,3.03
+complete_pairs,base,238,22,99,1,139,160,99,117,151,4,8.56
+complete_pairs,minedit,238,12,99,2,139,149,185,186,208,0,3.03
+pairs_within_1h,base,237,22,99,1,138,159,98,116,150,4,8.59
+pairs_within_1h,minedit,237,12,99,2,138,148,184,185,207,0,3.04

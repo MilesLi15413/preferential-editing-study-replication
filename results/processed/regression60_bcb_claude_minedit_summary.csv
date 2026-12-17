@@ -1,0 +1,9 @@
+run,writer,reviews,unchanged,unchanged_pct,mean_lines,passing,broken,failing,fixed,pass_rate_before,pass_rate_after
+original,claude,80,58,72.5,1.45,57,0,23,0,71.2,71.2
+original,gpt55,80,24,30.0,10.99,40,2,40,11,50.0,61.2
+original,gemini,78,3,3.8,13.86,42,0,36,7,53.8,62.8
+original,all,238,85,35.7,8.72,139,2,99,18,58.4,65.1
+minimal edit,claude,80,77,96.2,0.12,57,0,23,0,71.2,71.2
+minimal edit,gpt55,80,62,77.5,2.59,40,1,40,3,50.0,52.5
+minimal edit,gemini,78,48,61.5,3.4,42,0,36,1,53.8,55.1
+minimal edit,all,238,187,78.6,2.03,139,1,99,4,58.4,59.7

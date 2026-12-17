@@ -1,0 +1,7 @@
+arm,metric,own_pct,other_pct,fisher_p
+original,unchanged,72.5,17.1,4.8e-17
+original,logic_same,82.5,44.3,9.1e-09
+original,fix_rate_failing,0/23,18/76,0.011
+restyled,unchanged,62.5,33.5,2.9e-05
+restyled,logic_same,88.8,48.1,2.3e-10
+restyled,fix_rate_failing,0/23,16/76,0.02
